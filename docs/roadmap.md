@@ -33,10 +33,11 @@ Transcription is part of this milestone because everything else is built on time
 - Rendering a whole edited video from a list of cuts
 - Automatic editorial planning: the agent choosing what to cut across a whole video without being asked
 - A graphical editor, video generation, model training
+- Comparing CrisperWhisper 2.0 sizes, or running a smaller model on a long recording and a larger one on short sections
 
 ### First tasks
 
-1. Pick the transcription model by running it on one sample. Check that fillers show up, and see how far the word timestamps are from the real sound boundaries.
+1. Run CrisperWhisper 2.0 on one sample. Check that fillers show up, and see how far the word timestamps are from the real sound boundaries. The model choice and the published numbers are in [architecture.md](architecture.md#transcription) and [transcription.md](transcription.md).
 2. Decode a small window of audio precisely and compute the signal level over time.
 3. Decide how to show that to the agent, by trying it.
 4. Implement `optimize` and `evaluate` for audio, with the hard constraints (required removal, protected speech, windows).
@@ -60,6 +61,8 @@ In rough order. Reorder freely based on what Milestone 1 shows. Each item is des
 4. **Split edits.** Jointly optimized separate audio and video cut points for removals within one source. Reports the agent can read that state the exact timeline mapping.
 5. **Splicing takes together.** The agent picks the best version of each section from several takes of the same material, and the tools find the best points to cut between them. See [the workflow](architecture.md#splicing-takes-together-later). Testing this needs sample recordings with more than one take of the same video.
 6. **Wider workflows.** Editorial planning by the agent across a whole video, and optional Remotion graphics.
+
+One optimization, separate from that order: measure CrisperWhisper 2.0 large, medium, small, and turbo on the samples, for filler retention, timestamp error, and speed. A smaller model on a long recording, then a larger model on the short sections being edited, is a possible use of that measurement. Milestone 1 runs one size.
 
 ## Testing and evaluation
 

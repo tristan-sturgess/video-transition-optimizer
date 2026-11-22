@@ -4,6 +4,8 @@ Tools that let a coding agent (such as Claude Code) do basic, transcript-driven 
 
 **Status:** design stage. There is no code yet, only docs and sample recordings.
 
+**License:** [PolyForm Noncommercial 1.0.0](LICENSE). The project can be shared publicly. Commercial use of the software needs a separate license from the copyright holder.
+
 ## Why
 
 Riverside lets you delete a filler word by selecting it in the transcript, but the cut it makes is often slightly off: a bit of sound is left behind, or the join is distracting. Fixing these by hand takes no special skill:
@@ -36,6 +38,7 @@ Keep it simple and get a proof of concept working quickly. Decisions are put off
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Working rules for coding agents |
 | [docs/architecture.md](docs/architecture.md) | Roles, planned tools, workflows, fixed rules, implementation choices, open decisions |
+| [docs/transcription.md](docs/transcription.md) | Which transcription measurements matter, and published results for the models that were compared |
 | [docs/cut-optimization.md](docs/cut-optimization.md) | How a cut is refined and scored: constraints, audio and video analysis, split edits, search |
 | [docs/roadmap.md](docs/roadmap.md) | Milestone 1, what comes later, tests and success criteria |
 

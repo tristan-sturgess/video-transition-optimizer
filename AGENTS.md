@@ -7,6 +7,7 @@ Guidance for coding agents working in this repository.
 - [README.md](README.md): what the project is, and what the sample recordings are.
 - [docs/roadmap.md](docs/roadmap.md): what to build now, what is deferred, and how to test it.
 - [docs/architecture.md](docs/architecture.md): roles, planned tools, fixed rules, open decisions.
+- [docs/transcription.md](docs/transcription.md): which transcription measurements matter, and the published results behind the model choice.
 - [docs/cut-optimization.md](docs/cut-optimization.md): how a cut is refined and scored. Most of it describes later work; the doc says which parts Milestone 1 uses.
 
 ## How to work on this project
