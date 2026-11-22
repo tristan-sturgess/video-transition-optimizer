@@ -1,2 +1,13 @@
 # Sample recordings: about 1 GB of media, kept local for now
 samples/
+
+# Python environment and build output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Transcripts, clips, and renders. Source media stays in samples/.
+out/

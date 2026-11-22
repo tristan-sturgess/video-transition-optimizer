@@ -2,9 +2,38 @@
 
 Tools that let a coding agent (such as Claude Code) do basic, transcript-driven video editing on talking-head recordings: remove filler words, pauses, and mistakes, and place each cut where it is least noticeable.
 
-**Status:** design stage. There is no code yet, only docs and sample recordings.
+**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. The cut tools are not built yet.
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE). The project can be shared publicly. Commercial use of the software needs a separate license from the copyright holder.
+
+## Setup
+
+Setup below was run on Windows. macOS setup is still to do.
+
+`uv`, `ffmpeg`, and `ffprobe` need to be on `PATH`. On this machine they already were. On a new Windows machine:
+
+- Install uv: <https://docs.astral.sh/uv/getting-started/installation/>
+- Install FFmpeg: `winget install Gyan.FFmpeg`, then open a new terminal. `ffmpeg -version` and `ffprobe -version` should both print a version.
+
+From this directory:
+
+```bash
+uv sync
+```
+
+`uv sync` creates `.venv` and installs the Python dependencies, including PyTorch and CrisperWhisper. It is safe to run again. On Windows it installs the CUDA 12.8 build of PyTorch, so an NVIDIA GPU is used when the driver can see one. The same build runs on CPU when there is no GPU.
+
+The first transcription downloads CrisperWhisper 2.0 large from Hugging Face into the Hugging Face cache on this machine (usually under the user home directory, not in this repo). The weights are not part of the repository. They remain under the Nyra Health non-commercial research license, separate from the license on this code.
+
+## Transcribe
+
+```bash
+uv run video-transition transcribe "path/to/recording.wav" --output out/transcript.json
+```
+
+`out/` is gitignored. The command accepts the sample `.wav` and `.mp4` files. It checks the file with ffprobe and exits with an error if the audio is not 44.1 kHz mono, or if a video stream is not 1920×1080 at a constant 24 fps.
+
+The default model is CrisperWhisper 2.0 large. `--model` accepts `medium`, `small`, or `turbo`. The transcript is verbatim: filler words are kept (written `[UM]`, `[UH]`, and similar), repeated words are kept, and each word has a start and an end in seconds. A time the model does not return is listed under `unmeasured` and left empty.
 
 ## Why
 

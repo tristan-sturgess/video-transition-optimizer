@@ -122,11 +122,15 @@ The sample recordings are all constant 24 fps with 44.1 kHz audio, so the first 
 
 `transcribe` uses CrisperWhisper 2.0, not the Pro models. It keeps filler words, repetitions, and false starts, and it returns word timestamps. The published numbers behind that choice are in [transcription.md](transcription.md).
 
-The weights are downloaded from Hugging Face when the tool runs (`nyralabs/CrisperWhisper2.0_large` and the medium, small, and turbo sizes). They are not part of this repository. The command should have one default size, so a user does not have to choose one. Which size that is, is still open.
+The default size is `large` (`nyralabs/CrisperWhisper2.0_large`). `--model` also accepts `medium`, `small`, and `turbo`. Comparing those sizes on the samples, for filler retention, timestamp error, and speed, comes later. So does running a smaller size on a long recording and a larger size on the short sections being edited. Milestone 1 runs `large` unless another size is asked for. See the [roadmap](roadmap.md#after-milestone-1).
 
-The fast inference backend is Linux with an NVIDIA GPU only. The PyTorch backend runs on Windows and macOS, and that is the one this project has to support.
+The weights download from Hugging Face the first time a size is used. They are not part of this repository, and they stay under Nyra's own license.
 
-Comparing large, medium, small, and turbo on the samples, for filler retention, timestamp error, and speed, comes later. So does running a smaller size on a long recording and a larger size on the short sections being edited. Milestone 1 runs one size. See the [roadmap](roadmap.md#after-milestone-1).
+The tool runs the PyTorch backend, which works on Windows and macOS. CUDA is used when PyTorch can see a GPU; otherwise the run is on CPU. CTranslate2 inference is limited to Linux with an NVIDIA GPU, which is why the tool does not use it.
+
+Each file is checked with ffprobe before transcription. Audio must be 44.1 kHz mono. When the file has a video stream, that stream must be 1920×1080 at a constant 24 fps. A different file is an error. The transcript is JSON: the verbatim text, and each word with a start and end in seconds. A time the model did not return is reported as missing. Nothing is filled in.
+
+On the sample clips, fillers came back as their own tokens, written `[UM]` and `[UH]`. A longer stretch of the same recording also produced `[cough]`. Repeated words were kept. Punctuation stays attached to the word. Words the aligner cannot place stay in the transcript text and are listed under `unmeasured`, without a made-up time.
 
 If this project is later turned into a commercial product, the model choice gets revisited then.
 
@@ -150,7 +154,6 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 
 | Decision | Current leaning | Decide when |
 | --- | --- | --- |
-| Default CrisperWhisper 2.0 size | `large`, the published quality default. Offer the other sizes as a choice. | When `transcribe` is written |
 | Who picks the exact cut point: the agent reading audio levels, or a search in the tool | Build the audio-levels view first, since both need it. Add the search when picking by hand proves slow or unreliable. | During Milestone 1, once the levels output exists |
 | How audio levels are shown to the agent: numbers, compact text, or a waveform image | Unknown. Try the cheapest and see what the agent can use. | During Milestone 1 |
 | Request and response schema | The sketch in [cut-optimization.md](cut-optimization.md#request-and-response-sketch) | When `evaluate` and `optimize` are written. Version it once something depends on it. |
