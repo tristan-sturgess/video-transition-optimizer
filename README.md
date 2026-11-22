@@ -1,0 +1,67 @@
+# Video Transition Optimizer
+
+Tools that let a coding agent (such as Claude Code) do basic, transcript-driven video editing on talking-head recordings: remove filler words, pauses, and mistakes, and place each cut where it is least noticeable.
+
+**Status:** design stage. There is no code yet, only docs and sample recordings.
+
+## Why
+
+Riverside lets you delete a filler word by selecting it in the transcript, but the cut it makes is often slightly off: a bit of sound is left behind, or the join is distracting. Fixing these by hand takes no special skill:
+
+1. Look at the audio level around the cut and move the cut to where the sound actually ends.
+2. Watch the result and check that the join is not distracting: no sudden jump in the picture, no odd-sounding audio.
+3. If no good cut exists, leave the material in.
+
+This project gives an agent the tools to do the same steps.
+
+## How it is meant to work
+
+1. **Transcribe** the recording word by word, with timestamps, keeping filler words and other disfluencies.
+2. **The agent chooses** what to remove, using the transcript.
+3. **Tools refine each cut.** Transcript timestamps are only approximate, so the tools analyze the audio (and later the video) around each proposed cut, find better cut points, and score them.
+4. **The agent decides** whether to apply the best cut, try another, or leave the material in.
+5. **Render** the chosen cuts. Source files are never modified.
+
+The first milestone covers this path using audio only. Video analysis (frame similarity, face tracking) comes after.
+
+A later goal is splicing takes together: given several takes of the same video, the agent picks the best version of each section and the tools find the best points to cut from one take to the next.
+
+## Approach
+
+Keep it simple and get a proof of concept working quickly. Decisions are put off until they have to be made; the open ones are listed in [docs/architecture.md](docs/architecture.md#open-decisions).
+
+## Docs
+
+| Doc | Contents |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Working rules for coding agents |
+| [docs/architecture.md](docs/architecture.md) | Roles, planned tools, workflows, fixed rules, implementation choices, open decisions |
+| [docs/cut-optimization.md](docs/cut-optimization.md) | How a cut is refined and scored: constraints, audio and video analysis, split edits, search |
+| [docs/roadmap.md](docs/roadmap.md) | Milestone 1, what comes later, tests and success criteria |
+
+## Samples
+
+`samples/` holds five real recordings, one folder each. They are the test material for the project.
+
+```text
+samples/<recording>/
+  <final edit>.mp4          the finished video, after filler words and mistakes were cut by hand
+  original/
+    ...raw-video-cfr....mp4 the recording before any editing
+    ...raw-audio....wav     the raw audio track
+    <name>.txt              the transcript Riverside produced
+```
+
+| Folder | Raw length | Final length |
+| --- | ---: | ---: |
+| `ai agents/` | 4:12 | 2:58 |
+| `client project scoping/` | 5:26 | 4:31 |
+| `hiden context/` | 5:45 | no final edit |
+| `reranking/` | 5:44 | 4:19 |
+| `semantic similarity/` | 2:32 | 1:45 |
+
+Format, the same for every file: 1920×1080 H.264 video at a constant 24 fps, 44.1 kHz mono audio (AAC in the videos, 16-bit PCM in the WAV files).
+
+The Riverside transcripts have a timestamp per paragraph only, and the text is cleaned up: no "um"s, though some repeated words remain. They are useful for reading what was said, but not for placing cuts.
+
+The media files total about 1 GB, so `samples/` is ignored by git.

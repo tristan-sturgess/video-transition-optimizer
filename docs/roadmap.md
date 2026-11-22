@@ -1,0 +1,99 @@
+# Roadmap
+
+What to build first, what comes later, and how to tell whether it works.
+
+Only Milestone 1 is planned in detail. Everything after it is a rough order, to be revisited once Milestone 1 has shown what actually matters.
+
+## Milestone 1: audio-only proof of concept
+
+**Goal:** take one real filler word in a sample recording from transcript to a reviewable cut. The agent gets a transcript, picks the filler, gets a better cut than the raw transcript timestamps would give, and a person can watch and listen to the result.
+
+Transcription is part of this milestone because everything else is built on timestamps, and there are no timestamps without a transcript.
+
+### What to build
+
+1. **Transcribe.** Produce a word-level transcript with timestamps that keeps filler words and other disfluencies. Save it as a file the agent can read.
+2. **Show the audio.** Give the agent the signal level around a timestamp, so it can see where a sound actually starts and ends. This replaces looking at the volume graph in an editor.
+3. **Refine a cut.** Given the range to remove and how far each cut point may move, find quieter cut points and return a few candidates with their audio measurements (`optimize`). Score one specific cut on request (`evaluate`).
+4. **Preview.** Render a short clip around the cut, with video and audio, so the result can be reviewed.
+5. **Try it on real cuts.** Run a handful of filler words from the samples through the tools and compare the result with cutting at the raw transcript timestamps.
+
+### Simplifications for now
+
+- One recording, removal only. No joining of takes.
+- Audio analysis based on signal level. Add other audio features only when a real cut shows the need.
+- Audio and video are cut at the same points, on video frame boundaries.
+- The sample format is assumed (constant 24 fps, 44.1 kHz mono) and verified per file.
+- Brute-force search.
+
+### Not in Milestone 1
+
+- Any video analysis: frame similarity, face tracking, motion
+- Split audio/video edits
+- Rendering a whole edited video from a list of cuts
+- Automatic editorial planning: the agent choosing what to cut across a whole video without being asked
+- A graphical editor, video generation, model training
+
+### First tasks
+
+1. Pick the transcription model by running it on one sample. Check that fillers show up, and see how far the word timestamps are from the real sound boundaries.
+2. Decode a small window of audio precisely and compute the signal level over time.
+3. Decide how to show that to the agent, by trying it.
+4. Implement `optimize` and `evaluate` for audio, with the hard constraints (required removal, protected speech, windows).
+5. Implement `preview`.
+6. Collect a handful of real cuts from the samples and compare naive cuts with optimized ones, by score and by ear.
+7. Before expanding the scope, report what was learned: measured speed, the cases where the ranking was wrong, and the next most valuable improvement.
+
+Write down the request and response format once `evaluate` and `optimize` exist. Do not design it in detail beforehand.
+
+### Done when
+
+An agent can take a sample recording, get a transcript with timestamped fillers, ask for scored candidate cuts for one of them, inspect or preview the result, and decide what to do with it. The same input gives the same candidates every time. No tool makes the editorial choice for the agent.
+
+## After Milestone 1
+
+In rough order. Reorder freely based on what Milestone 1 shows. Each item is described in [cut-optimization.md](cut-optimization.md) or [architecture.md](architecture.md).
+
+1. **Whole-video render.** Apply a list of chosen cuts to a full recording with FFmpeg trim and concat, keeping the source and the edit list so every edit can be undone and rendered again. Pull this forward as soon as single cuts are good enough to want a full edit.
+2. **Basic video scoring.** Downscaled frame difference and SSIM around the join, and a contact sheet of frames in `inspect`.
+3. **Perceptual improvements.** Face location, landmarks, and head pose; similarity of the face region; motion-aware scoring. Voice activity detection, protected phoneme boundaries, and a limited set of audio fades. Compare the ranking with human preferences, then tune weights and warning flags.
+4. **Split edits.** Jointly optimized separate audio and video cut points for removals within one source. Reports the agent can read that state the exact timeline mapping.
+5. **Splicing takes together.** The agent picks the best version of each section from several takes of the same material, and the tools find the best points to cut between them. See [the workflow](architecture.md#splicing-takes-together-later). Testing this needs sample recordings with more than one take of the same video.
+6. **Wider workflows.** Editorial planning by the agent across a whole video, and optional Remotion graphics.
+
+## Testing and evaluation
+
+### Using the samples
+
+The samples include the hand-made final edits, so they show which cuts were actually made and where. A final edit can be lined up against its raw recording by audio: a quick check found that a 4-second snippet of a final edit can be located in its raw recording by cross-correlation. That makes it possible to recover the ranges that were kept and removed, and compare them with what the tools propose.
+
+This is an idea to use when evaluation needs it, not something to build up front. For Milestone 1, a handful of cuts picked by hand is enough.
+
+### Cases to cover
+
+Add each case when the feature it tests exists.
+
+Milestone 1:
+
+- A filler word with a silent gap around it: the candidate moves to a quieter join.
+- A word timestamp that is 100 to 300 ms off: the search finds the real acoustic boundary.
+- Contradictory windows or a broken source: a structured error comes back, never a made-up low score.
+
+Later:
+
+- One candidate with a large change in head angle and one with a small change: face-aware mode ranks the smoother one higher.
+- Similar backgrounds but an abrupt face rotation: face-aware metrics catch it.
+- An intentional switch of camera angle: the `continuity` score may be high, but it must not block the agent's edit.
+- A source with no detectable face: the tool degrades gracefully and reports the missing measurements.
+- Different or variable frame rates, sample rates, mono and stereo, long keyframe intervals: timestamps and rendered cuts stay correct.
+- A split edit within one source that removes equal durations at different positions: sync is verified before and after, and the temporary mismatch stays within its bound.
+
+### What to measure
+
+- **Usefulness.** On real cuts, do the top candidates include one the user prefers over the naive transcript-timestamp cut?
+- **Ranking.** Agreement with a small blind human assessment of how jumpy pairs of cuts sound and look. Include clean cases, hard cases, and false positives.
+- **Safety.** Protected speech survives. No unexpected lip-sync drift or shift in timing. Original files are untouched.
+- **Speed.** Analysis time, broken down by window length, resolution, codec, and face-analysis mode. Separate the cost of extracting features from the cost of comparing candidates.
+- **Reproducibility.** The same inputs and settings give the same recommendations, and rendering produces the cut that was specified.
+
+Scores stay explicitly provisional until these measurements support a calibration.
