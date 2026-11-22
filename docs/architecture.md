@@ -42,7 +42,7 @@ Command names are illustrative.
 | `transcribe` | Word-level transcript with timestamps, keeping filler words and other disfluencies | Milestone 1 |
 | `evaluate` | Score one specific cut exactly | Milestone 1, audio only |
 | `optimize` | Search the permitted windows and return ranked candidate cuts | Milestone 1, audio only |
-| `inspect` | Show the agent what a cut looks like: audio levels around the proposed cut points, numeric diagnostics, and later a contact sheet of the frames before and after the join | Milestone 1 for audio, frames later |
+| `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). Later, a contact sheet of the frames before and after a join. | Milestone 1 for audio, frames later |
 | `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points, including any fades. Ideally shows the original and the edited version for comparison. | Milestone 1 |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
 
@@ -50,7 +50,7 @@ Command names are illustrative.
 video-transition transcribe recording.mp4 --output transcript.json
 video-transition evaluate --request evaluate.json --output scored.json
 video-transition optimize --request request.json --output candidates.json
-video-transition inspect --analysis candidates.json --candidate 0 --output contact.png
+video-transition inspect recording.mp4 --transcript transcript.json --start 10.6 --end 11.6 --image view.png --table
 video-transition preview --analysis candidates.json --candidate 0 --output preview.mp4
 ```
 
@@ -128,15 +128,58 @@ The weights download from Hugging Face the first time a size is used. They are n
 
 The tool runs the PyTorch backend, which works on Windows and macOS. CUDA is used when PyTorch can see a GPU; otherwise the run is on CPU. CTranslate2 inference is limited to Linux with an NVIDIA GPU, which is why the tool does not use it.
 
-Each file is checked with ffprobe before transcription. Audio must be 44.1 kHz mono. When the file has a video stream, that stream must be 1920×1080 at a constant 24 fps. A different file is an error. The transcript is JSON: the verbatim text, and each word with a start and end in seconds. A time the model did not return is reported as missing. Nothing is filled in.
+Each file is checked with ffprobe before transcription. Audio must be 44.1 kHz mono. When the file has a video stream, that stream must be 1920×1080 at a constant 24 fps. Audio and video must both start at time 0, so that the first decoded sample and the first frame are the same instant. A different file is an error. The transcript is JSON: the verbatim text, and each word with a start and end in seconds. A time the model did not return is reported as missing. Nothing is filled in.
 
 On the sample clips, fillers came back as their own tokens, written `[UM]` and `[UH]`. A longer stretch of the same recording also produced `[cough]`. Repeated words were kept. Punctuation stays attached to the word. Words the aligner cannot place stay in the transcript text and are listed under `unmeasured`, without a made-up time.
 
 If this project is later turned into a commercial product, the model choice gets revisited then.
 
+## Audio levels
+
+`inspect` shows the agent the audio level over a range of a recording. It stands in for the volume graph in an editor. The agent starts from a word time in the transcript, looks at a few seconds around it, then narrows the range until it can name a cut point.
+
+```bash
+video-transition inspect recording.mp4 --transcript transcript.json --start 9 --end 14.5 --image view.png
+video-transition inspect recording.mp4 --transcript transcript.json --start 10.6 --end 11.6 --image zoom.png --table
+```
+
+### What is measured
+
+The level is the RMS of each 10 ms of audio, in dBFS. At 44.1 kHz, 10 ms is 441 samples exactly, so level number n starts at sample n × 441. A video frame is 1,837.5 samples, so frame starts do not fall on a level boundary. They are reported by frame number.
+
+Each call decodes the whole audio track and measures all of it. That takes 0.15 to 0.4 s for the 4 to 6 minute samples, and a whole call takes about 1 s. No levels file is saved, so there is nothing to go stale. Seeking straight to the range was not used: it returned slightly different sample values than a full decode on the samples, for a reason that was not found. Revisit saving the levels if a much longer recording makes the decode slow.
+
+Recordings differ a lot in level. In one raw sample, the level during words is near −45 dBFS and the level between them is near −68. Its loudest tenth of levels is above −40 dBFS; in one finished edit that figure is −18.5. So two things are taken from the whole recording, and both are printed:
+
+- **The quiet level.** Halfway between the recording's 10th and 90th percentile levels. `--quiet-db` overrides it.
+- **The level axis of the image.** It is the same at every zoom for one recording, so a pause never looks as tall as speech.
+
+### What the agent gets
+
+The text always has the words in the range with their transcript times, and two kinds of marks:
+
+- **Quiet spans**: runs of 50 ms or more where every level is below the quiet level. Each has a letter, a start, an end, and its lowest point.
+- **Dips**: the lowest points outside quiet spans that sit at least 6 dB below the level within 150 ms on each side. These are the least loud places where a filler runs straight into the next word.
+
+`--image` draws the same range: the level, the words in a lane above it, the quiet spans as lettered bands, the dips as numbered triangles, and frame starts when the range is 3 s or less. `--table` prints one row per 10 ms with the level, the word, the mark, and any frame that starts in that row.
+
+Every time drawn on the image is also printed as text. The image shows which mark matters, and the text gives its time. This follows from published tests of models reading charts: a plot is better than a list of numbers for seeing a shape ([Plots unlock time-series understanding in multimodal models](https://arxiv.org/abs/2410.02637)), reading a position back off an axis is off by about 3% of the axis ([PlotExtract](https://arxiv.org/abs/2503.12326)), and labeled marks let a model refer to a place in an image ([Set-of-Mark](https://arxiv.org/abs/2310.11441)).
+
+Marks are measurements. They do not say where to cut. A quiet span can hold a quiet consonant or the end of a word.
+
+### Wide ranges
+
+A range that is too wide for full detail is still drawn or printed, with a warning that says what was left out and gives a narrower range to ask for. It is never an error.
+
+- **Image.** The plot area is 1,410 pixels wide, so it can draw every level for ranges up to 14.1 s. Past that, each step drawn covers several levels and shows the highest one, so a short noise in a pause stays visible. Word labels and dips are left out. A whole recording drawn this way shows the long pauses and where the transcript has no words.
+- **Table.** One row per 10 ms up to 300 rows, which is 3 s. Past that, each row covers several levels and gives their RMS, lowest, and highest.
+- **Marks.** At most 26 quiet spans and 20 dips are listed, the longest and the deepest. The text says how many were left out.
+
+Whether an agent can pick good cut points from these views has not been tested yet. That is the next open decision below.
+
 ## Building blocks
 
-Candidates, not requirements. Add each one when a task needs it.
+Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels and Matplotlib for the `inspect` image.
 
 | Need | Candidates |
 | --- | --- |
@@ -154,8 +197,7 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 
 | Decision | Current leaning | Decide when |
 | --- | --- | --- |
-| Who picks the exact cut point: the agent reading audio levels, or a search in the tool | Build the audio-levels view first, since both need it. Add the search when picking by hand proves slow or unreliable. | During Milestone 1, once the levels output exists |
-| How audio levels are shown to the agent: numbers, compact text, or a waveform image | Unknown. Try the cheapest and see what the agent can use. | During Milestone 1 |
+| Who picks the exact cut point: the agent reading audio levels, or a search in the tool | The levels view exists (`inspect`). Have an agent pick cut points for a handful of fillers with it. Add the search when picking by hand proves slow or unreliable. | During Milestone 1, after trying `inspect` on real cuts |
 | Request and response schema | The sketch in [cut-optimization.md](cut-optimization.md#request-and-response-sketch) | When `evaluate` and `optimize` are written. Version it once something depends on it. |
 | Whether audio cut points can sit between video frames | No. In Milestone 1, audio and video cut at the same frame-aligned points. | If steps of one frame (42 ms) prove too coarse for clean audio |
 | Audio fades at the join | None, or one short fixed fade | When clicks are audible in previews |

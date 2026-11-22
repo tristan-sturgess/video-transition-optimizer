@@ -1,8 +1,9 @@
 """Read media files with ffprobe and ffmpeg.
 
 Sample recordings are 44.1 kHz mono. When a file has video, it is 1920×1080
-at a constant 24 fps. A file that differs is an error, so later timestamps
-are not computed against the wrong timebase.
+at a constant 24 fps. Audio and video both start at time 0. A file that
+differs is an error, so later timestamps are not computed against the wrong
+timebase.
 """
 
 from __future__ import annotations
@@ -15,6 +16,13 @@ from pathlib import Path
 # Rates equal to this many fps count as 24. 23.976 is about 0.024 away.
 _FPS = 24.0
 _FPS_TOLERANCE = 0.001
+# Half of one audio sample at 44.1 kHz.
+_START_TOLERANCE = 0.5 / 44100
+
+_NOT_INSTALLED = (
+    "Could not run {program}. Install FFmpeg and make sure {program} is on PATH. "
+    "See the setup section in README.md."
+)
 
 
 class MediaError(Exception):
@@ -27,6 +35,7 @@ class VideoInfo:
     height: int
     r_frame_rate: float
     avg_frame_rate: float
+    start_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -37,6 +46,7 @@ class MediaInfo:
     sample_rate: int
     channels: int
     video: VideoInfo | None
+    audio_start_seconds: float = 0.0
 
 
 def probe_file(path: Path) -> MediaInfo:
@@ -76,6 +86,7 @@ def parse_probe(path: Path, probe: dict) -> MediaInfo:
         sample_rate=_as_int(audio_stream.get("sample_rate"), f"{path} audio sample rate"),
         channels=_as_int(audio_stream.get("channels"), f"{path} audio channels"),
         video=_video(video[0], path) if video else None,
+        audio_start_seconds=_start(audio_stream, f"{path} audio start time"),
     )
     return info
 
@@ -88,8 +99,15 @@ def check_sample_format(info: MediaInfo) -> None:
         problems.append(f"audio sample rate is {info.sample_rate} Hz, expected 44100")
     if info.channels != 1:
         problems.append(f"audio channels are {info.channels}, expected 1 (mono)")
+    # Decoded sample 0 is treated as time 0, and so is video frame 0.
+    if abs(info.audio_start_seconds) > _START_TOLERANCE:
+        problems.append(
+            f"audio starts at {info.audio_start_seconds:.6f} s, expected 0"
+        )
     if info.video is not None:
         video = info.video
+        if abs(video.start_seconds) > _START_TOLERANCE:
+            problems.append(f"video starts at {video.start_seconds:.6f} s, expected 0")
         if video.width != 1920 or video.height != 1080:
             problems.append(
                 f"video size is {video.width}x{video.height}, expected 1920x1080"
@@ -108,13 +126,14 @@ def check_sample_format(info: MediaInfo) -> None:
         details = "\n".join(f"- {problem}" for problem in problems)
         raise MediaError(
             f"{info.path} does not match the sample format "
-            "(44.1 kHz mono; 1920x1080 at constant 24 fps when video is present):\n"
+            "(44.1 kHz mono starting at 0; 1920x1080 at constant 24 fps when video "
+            "is present):\n"
             f"{details}"
         )
 
 
 def assert_output_safe(source: Path, output: Path) -> None:
-    """Keep transcripts out of the source file and out of samples/."""
+    """Keep outputs out of the source file and out of samples/."""
     source_resolved = source.resolve()
     output_resolved = output.resolve()
     if output_resolved == source_resolved:
@@ -122,7 +141,7 @@ def assert_output_safe(source: Path, output: Path) -> None:
     if any(part.lower() == "samples" for part in output_resolved.parts):
         raise MediaError(
             f"Refusing to write {output_resolved}. "
-            "Write the transcript outside samples/."
+            "Write outputs outside samples/."
         )
 
 
@@ -162,6 +181,39 @@ def extract_wav(source: Path, dest: Path) -> None:
         raise MediaError(f"ffmpeg could not read the audio from {source}: {detail}")
 
 
+def read_pcm(source: Path) -> bytes:
+    """Decode the first audio stream from its start, as 16-bit little-endian PCM.
+
+    The whole stream is decoded. Seeking to a window first returned slightly
+    different sample values on the sample recordings.
+    """
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(source),
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-f",
+        "s16le",
+        "-c:a",
+        "pcm_s16le",
+        "-",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True)
+    except FileNotFoundError as exc:
+        raise MediaError(_NOT_INSTALLED.format(program="ffmpeg")) from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        detail = detail or f"exit code {proc.returncode}"
+        raise MediaError(f"ffmpeg could not read the audio from {source}: {detail}")
+    return proc.stdout
+
+
 def _run_ffprobe(path: Path) -> dict:
     cmd = [
         "ffprobe",
@@ -197,10 +249,7 @@ def _run(cmd: list[str], program: str) -> subprocess.CompletedProcess[str]:
             errors="replace",
         )
     except FileNotFoundError as exc:
-        raise MediaError(
-            f"Could not run {program}. Install FFmpeg and make sure {program} is on PATH. "
-            "See the setup section in README.md."
-        ) from exc
+        raise MediaError(_NOT_INSTALLED.format(program=program)) from exc
 
 
 def _attached_picture(stream: dict) -> bool:
@@ -232,7 +281,19 @@ def _video(stream: dict, path: Path) -> VideoInfo:
         height=height,
         r_frame_rate=r_rate,
         avg_frame_rate=avg_rate,
+        start_seconds=_start(stream, f"{path} video start time"),
     )
+
+
+def _start(stream: dict, what: str) -> float:
+    # A wav file reports no stream start time. Its first sample is time 0.
+    value = stream.get("start_time")
+    if value is None or value == "N/A" or value == "":
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise MediaError(f"{what} could not be measured") from exc
 
 
 def _frame_rate(value: object, path: Path) -> float:

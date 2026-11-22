@@ -2,7 +2,7 @@
 
 Tools that let a coding agent (such as Claude Code) do basic, transcript-driven video editing on talking-head recordings: remove filler words, pauses, and mistakes, and place each cut where it is least noticeable.
 
-**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. The cut tools are not built yet.
+**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. `inspect` shows the audio level over any range of a recording. The cut tools are not built yet.
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE). The project can be shared publicly. Commercial use of the software needs a separate license from the copyright holder.
 
@@ -21,7 +21,7 @@ From this directory:
 uv sync
 ```
 
-`uv sync` creates `.venv` and installs the Python dependencies, including PyTorch and CrisperWhisper. It is safe to run again. On Windows it installs the CUDA 12.8 build of PyTorch, so an NVIDIA GPU is used when the driver can see one. The same build runs on CPU when there is no GPU.
+`uv sync` creates `.venv` and installs the Python dependencies, including PyTorch, CrisperWhisper, NumPy, and Matplotlib. It is safe to run again. On Windows it installs the CUDA 12.8 build of PyTorch, so an NVIDIA GPU is used when the driver can see one. The same build runs on CPU when there is no GPU.
 
 The first transcription downloads CrisperWhisper 2.0 large from Hugging Face into the Hugging Face cache on this machine (usually under the user home directory, not in this repo). The weights are not part of the repository. They remain under the Nyra Health non-commercial research license, separate from the license on this code.
 
@@ -31,9 +31,24 @@ The first transcription downloads CrisperWhisper 2.0 large from Hugging Face int
 uv run video-transition transcribe "path/to/recording.wav" --output out/transcript.json
 ```
 
-`out/` is gitignored. The command accepts the sample `.wav` and `.mp4` files. It checks the file with ffprobe and exits with an error if the audio is not 44.1 kHz mono, or if a video stream is not 1920×1080 at a constant 24 fps.
+`out/` is gitignored. The command accepts the sample `.wav` and `.mp4` files. It checks the file with ffprobe and exits with an error if the audio is not 44.1 kHz mono, if a video stream is not 1920×1080 at a constant 24 fps, or if either does not start at time 0.
 
 The default model is CrisperWhisper 2.0 large. `--model` accepts `medium`, `small`, or `turbo`. The transcript is verbatim: filler words are kept (written `[UM]`, `[UH]`, and similar), repeated words are kept, and each word has a start and an end in seconds. A time the model does not return is listed under `unmeasured` and left empty.
+
+## Inspect
+
+```bash
+uv run video-transition inspect "path/to/recording.mp4" --transcript out/transcript.json --start 9 --end 14.5 --image out/view.png
+uv run video-transition inspect "path/to/recording.mp4" --transcript out/transcript.json --start 10.6 --end 11.6 --image out/zoom.png --table
+```
+
+`inspect` shows the audio level over a range of a recording, so an agent can see where a sound actually starts and ends. Times are seconds in the recording, the same as in the transcript. Leave out `--start` and `--end` to cover the whole recording.
+
+It prints the words in the range, the quiet spans, and the dips (the lowest points between sounds), each with its time. `--image` also draws the range to a PNG. `--table` also prints the level as numbers, one row per 10 ms, with the video frame that starts in each row.
+
+The image draws every 10 ms level for ranges up to 14.1 s, and the table has one row per 10 ms up to 3 s. A wider range still works. The output then says what was left out and which narrower range to ask for.
+
+The level counted as quiet is taken from the recording itself and printed. `--quiet-db` sets it by hand. More detail is in [docs/architecture.md](docs/architecture.md#audio-levels).
 
 ## Why
 

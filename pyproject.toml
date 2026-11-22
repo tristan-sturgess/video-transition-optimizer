@@ -7,6 +7,8 @@ requires-python = ">=3.11"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
 dependencies = [
     "crisperwhisper[transformers]>=2.1.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
     "torch>=2.4",
 ]
 
