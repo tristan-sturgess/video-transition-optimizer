@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from video_transition.cuts import CutError
 from video_transition.levels import LevelsError
 from video_transition.media import MediaError, assert_output_safe, probe_file, read_pcm
 
@@ -18,7 +19,7 @@ def main() -> None:
 def run(argv: list[str] | None) -> int:
     try:
         return _run(argv)
-    except (MediaError, LevelsError) as exc:
+    except (MediaError, LevelsError, CutError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -93,6 +94,28 @@ def _run(argv: list[str] | None) -> int:
             "the recording's 10th and 90th percentile levels."
         ),
     )
+    evaluate = sub.add_parser(
+        "evaluate",
+        help="Score one frame-aligned cut.",
+        description=(
+            "Score one cut exactly. Audio and video share the cut, on a frame "
+            "boundary. The score is the audio level at that boundary. A cut that "
+            "breaks a window or protected speech is reported as not feasible, "
+            "not given a low score."
+        ),
+    )
+    _add_request_arguments(evaluate)
+    optimize = sub.add_parser(
+        "optimize",
+        help="Search the windows for quieter cut points.",
+        description=(
+            "Search the outgoing and incoming windows for frame-aligned cuts and "
+            "return the quietest ones. A loud cut is still returned when it is "
+            "the best one the constraints allow. The score does not accept or "
+            "reject the edit."
+        ),
+    )
+    _add_request_arguments(optimize)
     args = parser.parse_args(argv)
 
     if args.command == "transcribe":
@@ -101,8 +124,77 @@ def _run(argv: list[str] | None) -> int:
     if args.command == "inspect":
         _inspect(args)
         return 0
+    if args.command in ("evaluate", "optimize"):
+        _cut(args)
+        return 0
     parser.error(f"Unknown command: {args.command}")
     return 2
+
+
+def _add_request_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--request", required=True, help="Request JSON.")
+    parser.add_argument(
+        "--output",
+        "-o",
+        required=True,
+        help="Where to write the result JSON. Must be outside samples/.",
+    )
+
+
+def _cut(args: argparse.Namespace) -> None:
+    import numpy as np
+
+    from video_transition.cuts import evaluate, optimize, parse_request
+
+    request_path = Path(args.request)
+    try:
+        data = json.loads(request_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise CutError(f"could not read the request {request_path}: {exc}") from exc
+    if not isinstance(data, dict) or "source" not in data:
+        raise CutError("the request needs a source file")
+    source = Path(data["source"])
+    output = Path(args.output)
+    assert_output_safe(source, output)
+    info = probe_file(source)
+    samples = np.frombuffer(read_pcm(source), dtype="<i2")
+    request = parse_request(data, need_cut=args.command == "evaluate")
+    source_info = {
+        "path": info.path.resolve().as_posix(),
+        "duration_seconds": round(info.duration_seconds, 3),
+        "sample_rate": info.sample_rate,
+        "channels": info.channels,
+        "frame_rate": 24,
+        "video": info.video is not None,
+    }
+    run = evaluate if args.command == "evaluate" else optimize
+    payload = run(samples, info.duration_seconds, request, source_info)
+    if info.video is None:
+        payload["analysis"]["notes"].append(
+            "no video stream; cut points are on a 24 fps grid, "
+            "the rate of the sample recordings"
+        )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(_cut_summary(payload), file=sys.stderr)
+
+
+def _cut_summary(payload: dict) -> str:
+    reason = payload["infeasible"]
+    if reason:
+        return f"No feasible cut: {reason}"
+    best = payload["best"]
+    louder = best["measurements"]["louder_edge_db"]
+    if louder is None:
+        level = "digital silence" if best["warnings"] else "unmeasured"
+    else:
+        level = f"{louder:.1f} dBFS"
+    returned = payload["analysis"]["returned"]
+    return (
+        f"{returned} candidate{'s' if returned != 1 else ''}. "
+        f"Best cut {best['outgoing_end_s']:.3f}s .. {best['incoming_start_s']:.3f}s, "
+        f"louder edge {level}."
+    )
 
 
 def _inspect(args: argparse.Namespace) -> None:

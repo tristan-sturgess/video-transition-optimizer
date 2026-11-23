@@ -40,8 +40,8 @@ Command names are illustrative.
 | Tool | Purpose | When |
 | --- | --- | --- |
 | `transcribe` | Word-level transcript with timestamps, keeping filler words and other disfluencies | Milestone 1 |
-| `evaluate` | Score one specific cut exactly | Milestone 1, audio only |
-| `optimize` | Search the permitted windows and return ranked candidate cuts | Milestone 1, audio only |
+| `evaluate` | Score one specific cut exactly | Milestone 1, audio only. Built. |
+| `optimize` | Search the permitted windows and return ranked candidate cuts | Milestone 1, audio only. Built. The agent still chooses whether to cut. |
 | `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). Later, a contact sheet of the frames before and after a join. | Milestone 1 for audio, frames later |
 | `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points, including any fades. Ideally shows the original and the edited version for comparison. | Milestone 1 |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
@@ -197,10 +197,8 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 
 | Decision | Current leaning | Decide when |
 | --- | --- | --- |
-| Who picks the exact cut point: the agent reading audio levels, or a search in the tool | The levels view exists (`inspect`). Have an agent pick cut points for a handful of fillers with it. Add the search when picking by hand proves slow or unreliable. | During Milestone 1, after trying `inspect` on real cuts |
-| Request and response schema | The sketch in [cut-optimization.md](cut-optimization.md#request-and-response-sketch) | When `evaluate` and `optimize` are written. Version it once something depends on it. |
-| Whether audio cut points can sit between video frames | No. In Milestone 1, audio and video cut at the same frame-aligned points. | If steps of one frame (42 ms) prove too coarse for clean audio |
-| Audio fades at the join | None, or one short fixed fade | When clicks are audible in previews |
-| Score weights and normalization | Report raw measurements first; simple conservative weights | When there are enough real cuts to compare against |
+| Whether audio cut points can sit between video frames | No. Milestone 1 cuts audio and video on the same frame-aligned points. `evaluate` rejects a time that is not a frame boundary. | If steps of one frame (42 ms) prove too coarse for clean audio |
+| Audio fades at the join | None. Milestone 1 returns a hard cut. | When clicks are audible in previews |
+| Score weights and normalization | The Milestone 1 audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Visual weights, and any calibration against human judgments, are still open. | When there are enough real cuts to compare against |
 | Variable frame rate and other formats | Assume the sample format, verify it, fail clearly | When a source that differs turns up |
 | Video metrics | Downscaled frame difference and SSIM first, then face landmarks | After Milestone 1 |

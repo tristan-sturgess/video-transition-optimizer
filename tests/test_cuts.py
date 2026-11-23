@@ -1,0 +1,259 @@
+import json
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from video_transition.cli import run
+from video_transition.cuts import (
+    CutError,
+    evaluate,
+    frame_at,
+    frame_sample,
+    nearest_frame,
+    optimize,
+    parse_request,
+)
+
+
+def source():
+    return {
+        "path": "clip.wav",
+        "duration_seconds": 1.5,
+        "sample_rate": 44100,
+        "channels": 1,
+        "frame_rate": 24,
+        "video": False,
+    }
+
+
+def loud_silence_loud():
+    """Half a second of tone, half a second of silence, half a second of tone."""
+    loud = np.full(22050, 8000, dtype=np.int16)
+    quiet = np.zeros(22050, dtype=np.int16)
+    return np.concatenate([loud, quiet, loud])
+
+
+def request(**overrides):
+    data = {
+        "outgoing_window_s": [0.40, 0.70],
+        "incoming_window_s": [0.80, 1.10],
+        "constraints": {"required_removal_s": [0.70, 0.80]},
+        "top_k": 5,
+    }
+    data.update(overrides)
+    return parse_request(data, need_cut=False)
+
+
+class FrameTimeTest(unittest.TestCase):
+    def test_frame_samples_round_the_half_sample_up(self):
+        self.assertEqual(frame_sample(0), 0)
+        self.assertEqual(frame_sample(1), 1838)
+        self.assertEqual(frame_sample(2), 3675)
+        self.assertEqual(nearest_frame(1.0), 24)
+        self.assertEqual(frame_at(1.0), 24)
+        self.assertIsNone(frame_at(1.0 + 0.01))
+
+
+class OptimizeTest(unittest.TestCase):
+    def test_best_cut_is_in_the_silence_and_keeps_the_removal(self):
+        result = optimize(loud_silence_loud(), 1.5, request(), source())
+        best = result["best"]
+        self.assertIsNone(result["infeasible"])
+        self.assertGreaterEqual(best["outgoing_end_s"], 0.5)
+        self.assertLessEqual(best["outgoing_end_s"], 0.70)
+        self.assertGreaterEqual(best["incoming_start_s"], 0.80)
+        self.assertLessEqual(best["incoming_start_s"], 1.0)
+        self.assertEqual(best["scores"]["audio"], 0.0)
+        self.assertIn("digital silence", " ".join(best["warnings"]))
+        self.assertIn("visual_discontinuity", result["unmeasured"])
+        self.assertIn("motion_discontinuity", result["unmeasured"])
+        self.assertEqual(result["confidence"], "uncalibrated")
+
+    def test_a_loud_cut_is_still_returned(self):
+        # The windows only cover the loud half, so the best feasible cut is still loud.
+        loud = np.concatenate([
+            np.full(22050, 8000, dtype=np.int16),
+            np.full(22050, 400, dtype=np.int16),
+        ])
+        asked = request(
+            outgoing_window_s=[0.10, 0.20],
+            incoming_window_s=[0.25, 0.40],
+            constraints={"required_removal_s": [0.20, 0.25]},
+        )
+        result = optimize(loud, 1.0, asked, source())
+        self.assertIsNone(result["infeasible"])
+        self.assertGreater(result["best"]["measurements"]["louder_edge_db"], -20)
+        self.assertGreater(result["best"]["scores"]["audio"], 0.5)
+        self.assertTrue(any("quiet level" in note for note in result["best"]["warnings"]))
+
+    def test_required_removal_cannot_be_left_in(self):
+        result = optimize(loud_silence_loud(), 1.5, request(), source())
+        for candidate in [result["best"], *result["alternatives"]]:
+            self.assertLessEqual(candidate["outgoing_end_s"], 0.70 + 1e-6)
+            self.assertGreaterEqual(candidate["incoming_start_s"], 0.80 - 1e-6)
+
+    def test_protected_speech_is_not_cut(self):
+        asked = request(
+            constraints={
+                "required_removal_s": [0.70, 0.80],
+                "protected_speech_s": [[0.0, 0.55]],
+            }
+        )
+        result = optimize(loud_silence_loud(), 1.5, asked, source())
+        self.assertIsNone(result["infeasible"])
+        self.assertGreaterEqual(result["best"]["outgoing_end_s"], 0.55)
+
+    def test_protected_speech_covering_the_window_is_infeasible(self):
+        asked = request(
+            constraints={
+                "required_removal_s": [0.70, 0.80],
+                "protected_speech_s": [[0.0, 1.2]],
+            }
+        )
+        result = optimize(loud_silence_loud(), 1.5, asked, source())
+        self.assertIsNone(result["best"])
+        self.assertIn("protected speech", result["infeasible"])
+        self.assertIsNone(result["best"])
+
+    def test_contradictory_window_has_no_score(self):
+        asked = request(outgoing_window_s=[0.90, 1.10])
+        result = optimize(loud_silence_loud(), 1.5, asked, source())
+        self.assertIsNone(result["best"])
+        self.assertIn("required removal", result["infeasible"])
+
+    def test_diverse_cuts_are_not_adjacent_frames(self):
+        silence = np.zeros(44100 * 2, dtype=np.int16)
+        asked = request(
+            outgoing_window_s=[0.2, 0.8],
+            incoming_window_s=[1.2, 1.8],
+            constraints={"required_removal_s": [0.8, 1.2]},
+            top_k=5,
+        )
+        result = optimize(silence, 2.0, asked, source())
+        frames = [(result["best"]["outgoing_frame"], result["best"]["incoming_frame"])]
+        frames += [
+            (item["outgoing_frame"], item["incoming_frame"]) for item in result["alternatives"]
+        ]
+        self.assertGreater(len(frames), 1)
+        for earlier, later in zip(frames, frames[1:]):
+            self.assertGreaterEqual(max(abs(earlier[0] - later[0]), abs(earlier[1] - later[1])), 3)
+
+    def test_same_request_returns_the_same_frames(self):
+        samples = loud_silence_loud()
+        asked = request()
+        first = optimize(samples, 1.5, asked, source())
+        second = optimize(samples, 1.5, asked, source())
+        self.assertEqual(first["best"]["outgoing_frame"], second["best"]["outgoing_frame"])
+        self.assertEqual(first["best"]["incoming_frame"], second["best"]["incoming_frame"])
+
+    def test_a_cut_at_the_start_does_not_invent_a_level(self):
+        samples = loud_silence_loud()
+        asked = parse_request(
+            {"outgoing_end_s": 0.0, "incoming_start_s": 1.0},
+            need_cut=True,
+        )
+        result = evaluate(samples, 1.5, asked, source())
+        self.assertIsNone(result["best"]["scores"]["audio"])
+        self.assertIn("outgoing_edge_db", result["best"]["unmeasured"])
+        self.assertIsNotNone(result["best"]["measurements"]["incoming_edge_db"])
+
+
+class EvaluateTest(unittest.TestCase):
+    def test_scores_the_frame_it_was_given(self):
+        samples = loud_silence_loud()
+        # Frame 16 is 0.666... s and frame 20 is 0.833... s, both in the silence.
+        asked = parse_request(
+            {
+                "outgoing_end_s": 16 / 24,
+                "incoming_start_s": 20 / 24,
+                "constraints": {"required_removal_s": [0.70, 0.80]},
+            },
+            need_cut=True,
+        )
+        result = evaluate(samples, 1.5, asked, source())
+        self.assertEqual(result["best"]["outgoing_frame"], 16)
+        self.assertEqual(result["best"]["incoming_frame"], 20)
+        self.assertEqual(result["analysis"]["mode"], "exact")
+        self.assertEqual(result["best"]["scores"]["audio"], 0.0)
+
+    def test_a_time_between_frames_is_an_error(self):
+        samples = loud_silence_loud()
+        asked = parse_request(
+            {"outgoing_end_s": 0.76, "incoming_start_s": 21 / 24},
+            need_cut=True,
+        )
+        with self.assertRaisesRegex(CutError, "not a frame boundary"):
+            evaluate(samples, 1.5, asked, source())
+
+    def test_cutting_protected_speech_is_not_scored(self):
+        samples = loud_silence_loud()
+        asked = parse_request(
+            {
+                "outgoing_end_s": 12 / 24,
+                "incoming_start_s": 20 / 24,
+                "constraints": {"protected_speech_s": [[0.4, 0.6]]},
+            },
+            need_cut=True,
+        )
+        result = evaluate(samples, 1.5, asked, source())
+        self.assertIsNone(result["best"])
+        self.assertIn("protected speech", result["infeasible"])
+
+
+class RequestTest(unittest.TestCase):
+    def test_split_edits_and_a_second_file_are_refused(self):
+        with self.assertRaisesRegex(CutError, "split"):
+            parse_request(
+                {
+                    "outgoing_window_s": [0.1, 0.2],
+                    "incoming_window_s": [0.3, 0.4],
+                    "constraints": {"allow_split_audio_video": True},
+                },
+                need_cut=False,
+            )
+        with self.assertRaisesRegex(CutError, "one file"):
+            parse_request(
+                {
+                    "source": "a.mp4",
+                    "source_b": "b.mp4",
+                    "outgoing_window_s": [0.1, 0.2],
+                    "incoming_window_s": [0.3, 0.4],
+                },
+                need_cut=False,
+            )
+
+
+class CommandTest(unittest.TestCase):
+    def test_optimize_writes_the_same_cut_the_library_does(self):
+        samples = loud_silence_loud()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wav = root / "clip.wav"
+            with wave.open(str(wav), "w") as handle:
+                handle.setnchannels(1)
+                handle.setsampwidth(2)
+                handle.setframerate(44100)
+                handle.writeframes(samples.tobytes())
+            request_path = root / "request.json"
+            output = root / "out.json"
+            body = {
+                "source": str(wav),
+                "outgoing_window_s": [0.40, 0.70],
+                "incoming_window_s": [0.80, 1.10],
+                "constraints": {"required_removal_s": [0.70, 0.80]},
+            }
+            request_path.write_text(json.dumps(body), encoding="utf-8")
+            code = run(["optimize", "--request", str(request_path), "--output", str(output)])
+            self.assertEqual(code, 0)
+            written = json.loads(output.read_text(encoding="utf-8"))
+            direct = optimize(samples, 1.5, request(), source())
+            self.assertEqual(written["best"]["outgoing_frame"], direct["best"]["outgoing_frame"])
+            self.assertEqual(written["best"]["incoming_frame"], direct["best"]["incoming_frame"])
+            self.assertTrue(written["analysis"]["notes"])
+
+
+if __name__ == "__main__":
+    unittest.main()

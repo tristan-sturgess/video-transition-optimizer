@@ -1,0 +1,544 @@
+"""Score and search for a cut inside one recording.
+
+Milestone 1 cuts audio and video on the same frame boundary and ranks those
+boundaries by the audio level. A quieter edge ranks first. The score does not
+decide whether the cut should be used: a loud but feasible cut is still returned.
+
+Visual and motion measurements are not made. The output says so instead of
+filling them in.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
+
+import numpy as np
+
+from video_transition.levels import HOP_SAMPLES, rms_per_hop, to_db
+from video_transition.view import measure_scale
+
+FRAME_RATE = 24
+SAMPLE_RATE = 44100
+SCORING_VERSION = "audio-level-1"
+# Returned cuts are at least this many frames apart, so a flat quiet region
+# does not come back as several copies of one cut.
+DIVERSITY_FRAMES = 3
+_TIME_EPS = 1e-6
+# Half a sample. A time this close to a frame boundary is that frame.
+_FRAME_TOLERANCE = 0.5 / SAMPLE_RATE
+
+_VISUAL = "visual_discontinuity"
+_MOTION = "motion_discontinuity"
+
+
+class CutError(Exception):
+    """The request is not usable. No score was invented for it."""
+
+
+@dataclass(frozen=True)
+class Request:
+    outgoing_window: tuple[float, float] | None
+    incoming_window: tuple[float, float] | None
+    required_removal: tuple[float, float] | None
+    protected: tuple[tuple[float, float], ...]
+    top_k: int
+    outgoing_end: float | None = None
+    incoming_start: float | None = None
+
+
+@dataclass(frozen=True)
+class _Edges:
+    """10 ms level just before each frame, and just after it. NaN is unmeasured."""
+
+    before: np.ndarray
+    after: np.ndarray
+
+
+def frame_sample(frame: int) -> int:
+    """First audio sample of frame `frame`. Frame 0 is sample 0.
+
+    24 fps does not divide 44.1 kHz. The sample is the nearest one, with a
+    tie rounded up: frame 1 starts at sample 1838 (the boundary is 1837.5).
+    """
+    if frame < 0:
+        raise CutError(f"frame {frame} is before the start of the file")
+    return (frame * SAMPLE_RATE + FRAME_RATE // 2) // FRAME_RATE
+
+
+def frame_seconds(frame: int) -> float:
+    """Start time of a frame, in seconds. This is frame / 24 exactly."""
+    return frame / FRAME_RATE
+
+
+def nearest_frame(seconds: float) -> int:
+    """The frame boundary closest to `seconds`."""
+    if not _is_time(seconds) or seconds < 0:
+        raise CutError(f"time {seconds} is not a position in the file")
+    return int(round(seconds * FRAME_RATE))
+
+
+def frame_at(seconds: float) -> int | None:
+    """The frame that starts at `seconds`, or None if `seconds` is between frames."""
+    if not _is_time(seconds) or seconds < -_FRAME_TOLERANCE:
+        return None
+    frame = int(round(seconds * FRAME_RATE))
+    if frame < 0:
+        return None
+    if abs(seconds - frame_seconds(frame)) > _FRAME_TOLERANCE:
+        return None
+    return frame
+
+
+def parse_request(data: object, *, need_cut: bool) -> Request:
+    """Read a Milestone 1 request. Fields for later work are refused."""
+    if not isinstance(data, dict):
+        raise CutError("the request must be a JSON object")
+    _reject_later_fields(data)
+    constraints = data.get("constraints", {})
+    if constraints is None:
+        constraints = {}
+    if not isinstance(constraints, dict):
+        raise CutError("constraints must be an object")
+    _reject_later_constraints(constraints)
+
+    outgoing = _window(data.get("outgoing_window_s"), "outgoing_window_s")
+    incoming = _window(data.get("incoming_window_s"), "incoming_window_s")
+    if not need_cut and (outgoing is None or incoming is None):
+        raise CutError("optimize needs outgoing_window_s and incoming_window_s")
+
+    removal = _window(constraints.get("required_removal_s"), "required_removal_s")
+    protected_raw = constraints.get("protected_speech_s", [])
+    if protected_raw is None:
+        protected_raw = []
+    if not isinstance(protected_raw, list):
+        raise CutError("protected_speech_s must be a list of time ranges")
+    protected = tuple(
+        _window(item, "protected_speech_s")  # type: ignore[misc]
+        for item in protected_raw
+    )
+    if any(item is None for item in protected):
+        raise CutError("protected_speech_s has a range that is missing")
+
+    cut_out = _optional_time(data.get("outgoing_end_s"), "outgoing_end_s")
+    cut_in = _optional_time(data.get("incoming_start_s"), "incoming_start_s")
+    if need_cut and (cut_out is None or cut_in is None):
+        raise CutError("evaluate needs outgoing_end_s and incoming_start_s")
+
+    top_k = data.get("top_k", 5)
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 50:
+        raise CutError("top_k must be a whole number from 1 to 50")
+
+    return Request(
+        outgoing_window=outgoing,
+        incoming_window=incoming,
+        required_removal=removal,
+        protected=protected,  # type: ignore[arg-type]
+        top_k=top_k,
+        outgoing_end=cut_out,
+        incoming_start=cut_in,
+    )
+
+
+def optimize(samples: np.ndarray, duration_s: float, request: Request, source: dict) -> dict:
+    """Search the windows and return the quietest diverse cuts."""
+    edges, scale, limit, notes = _prepare(samples, duration_s)
+    pairs, reason, counted = _feasible_pairs(request, limit, notes)
+    if reason is not None:
+        return _payload(source, request, scale, None, [], reason, counted, notes, "brute_force")
+    ranked = sorted(pairs, key=lambda pair: _rank_key(pair, edges))
+    chosen = _diverse(ranked, request.top_k)
+    best, alternatives = _pack(chosen, edges, scale)
+    return _payload(source, request, scale, best, alternatives, None, counted, notes, "brute_force")
+
+
+def evaluate(samples: np.ndarray, duration_s: float, request: Request, source: dict) -> dict:
+    """Score one cut. A cut that breaks a hard constraint is not given a score."""
+    edges, scale, limit, notes = _prepare(samples, duration_s)
+    out_frame = _require_frame(request.outgoing_end, "outgoing_end_s")
+    in_frame = _require_frame(request.incoming_start, "incoming_start_s")
+    reason = _cut_violation(out_frame, in_frame, request, limit)
+    if reason is not None:
+        return _payload(source, request, scale, None, [], reason, 0, notes, "exact")
+    best, _ = _pack([(out_frame, in_frame)], edges, scale)
+    return _payload(source, request, scale, best, [], None, 1, notes, "exact")
+
+
+def _prepare(samples: np.ndarray, duration_s: float):
+    if samples.ndim != 1 or samples.size < HOP_SAMPLES:
+        raise CutError(
+            f"the audio is {samples.size} samples, fewer than one {HOP_SAMPLES}-sample level"
+        )
+    if np.dtype(samples.dtype).itemsize != 2 or not np.issubdtype(samples.dtype, np.integer):
+        raise CutError(f"audio samples must be 16-bit, got {samples.dtype}")
+    rms = rms_per_hop(np.asarray(samples), HOP_SAMPLES)
+    scale = measure_scale(to_db(rms), None)
+    limit = _last_frame(int(samples.size), duration_s)
+    edges = _measure_edges(np.asarray(samples, dtype=np.int16), limit)
+    return edges, scale, limit, []
+
+
+def _measure_edges(samples: np.ndarray, limit: int) -> _Edges:
+    count = limit + 1
+    before = np.full(count, np.nan)
+    after = np.full(count, np.nan)
+    hop = HOP_SAMPLES
+    scaled = samples.astype(np.float64) / 32768.0
+    energy = np.cumsum(scaled * scaled)
+    total = int(samples.size)
+
+    def rms_between(start: int, end: int) -> float:
+        if start < 0 or end > total or end - start != hop:
+            return math.nan
+        previous = 0.0 if start == 0 else float(energy[start - 1])
+        mean = (float(energy[end - 1]) - previous) / hop
+        if mean <= 0.0:
+            return -math.inf
+        return 20.0 * math.log10(math.sqrt(mean))
+
+    for frame in range(count):
+        sample = frame_sample(frame)
+        before[frame] = rms_between(sample - hop, sample)
+        after[frame] = rms_between(sample, sample + hop)
+    return _Edges(before, after)
+
+
+def _last_frame(sample_count: int, duration_s: float) -> int:
+    by_audio = (sample_count * FRAME_RATE - FRAME_RATE // 2) // SAMPLE_RATE
+    by_time = math.floor((duration_s + 1e-3) * FRAME_RATE)
+    return min(by_audio, max(by_time, 0))
+
+
+def _feasible_pairs(
+    request: Request, limit: int, notes: list[str]
+) -> tuple[list[tuple[int, int]], str | None, int]:
+    assert request.outgoing_window is not None and request.incoming_window is not None
+    out_frames, out_note = _window_frames(request.outgoing_window, limit, "outgoing")
+    in_frames, in_note = _window_frames(request.incoming_window, limit, "incoming")
+    notes.extend(note for note in (out_note, in_note) if note)
+    if not out_frames:
+        return [], _outside("outgoing", request.outgoing_window, limit), 0
+    if not in_frames:
+        return [], _outside("incoming", request.incoming_window, limit), 0
+
+    removal = request.required_removal
+    if removal is not None:
+        out_frames = [frame for frame in out_frames if frame_seconds(frame) <= removal[0] + _TIME_EPS]
+        if not out_frames:
+            return [], (
+                "the outgoing window starts after the required removal, "
+                "so every cut would keep part of it"
+            ), 0
+        in_frames = [frame for frame in in_frames if frame_seconds(frame) >= removal[1] - _TIME_EPS]
+        if not in_frames:
+            return [], (
+                "the incoming window ends before the required removal, "
+                "so every cut would keep part of it"
+            ), 0
+
+    pairs: list[tuple[int, int]] = []
+    blocked = 0
+    for out_frame in out_frames:
+        out_s = frame_seconds(out_frame)
+        for in_frame in in_frames:
+            if in_frame <= out_frame:
+                continue
+            if _hits_protected(out_s, frame_seconds(in_frame), request.protected):
+                blocked += 1
+                continue
+            pairs.append((out_frame, in_frame))
+    if not pairs:
+        if blocked:
+            return [], "every candidate cuts into protected speech", 0
+        return [], "no candidate removes time inside the windows", 0
+    return pairs, None, len(pairs)
+
+
+def _cut_violation(out_frame: int, in_frame: int, request: Request, limit: int) -> str | None:
+    if out_frame > limit or in_frame > limit:
+        return "the cut is past the end of the file"
+    if in_frame <= out_frame:
+        return "the incoming cut is not after the outgoing cut, so nothing would be removed"
+    out_s = frame_seconds(out_frame)
+    in_s = frame_seconds(in_frame)
+    if request.outgoing_window is not None and not _inside(out_s, request.outgoing_window):
+        return "the outgoing cut is outside the outgoing window"
+    if request.incoming_window is not None and not _inside(in_s, request.incoming_window):
+        return "the incoming cut is outside the incoming window"
+    removal = request.required_removal
+    if removal is not None and (out_s > removal[0] + _TIME_EPS or in_s < removal[1] - _TIME_EPS):
+        return "the cut leaves part of the required removal in"
+    if _hits_protected(out_s, in_s, request.protected):
+        return "the cut cuts into protected speech"
+    return None
+
+
+def _window_frames(window: tuple[float, float], limit: int, name: str) -> tuple[list[int], str | None]:
+    first = math.ceil((window[0] - _TIME_EPS) * FRAME_RATE)
+    last = math.floor((window[1] + _TIME_EPS) * FRAME_RATE)
+    if first < 0:
+        first = 0
+    note = None
+    if last > limit:
+        note = f"the {name} window runs past the end of the file; those frames were left out"
+        last = limit
+    if last < first:
+        return [], note
+    return list(range(first, last + 1)), note
+
+
+def _outside(name: str, window: tuple[float, float], limit: int) -> str:
+    if window[1] < 0 or window[0] > frame_seconds(limit):
+        return f"the {name} window is outside the file"
+    return f"no frame boundary falls in the {name} window"
+
+
+def _hits_protected(out_s: float, in_s: float, protected: tuple[tuple[float, float], ...]) -> bool:
+    """True when the removed interval [out_s, in_s) overlaps a protected range.
+
+    Touching at the boundary does not count: a cut exactly at the end of a
+    protected word keeps that word.
+    """
+    for start, end in protected:
+        if start < in_s - _TIME_EPS and end > out_s + _TIME_EPS:
+            return True
+    return False
+
+
+def _inside(seconds: float, window: tuple[float, float]) -> bool:
+    return window[0] - _TIME_EPS <= seconds <= window[1] + _TIME_EPS
+
+
+def _rank_key(pair: tuple[int, int], edges: _Edges) -> tuple:
+    out_frame, in_frame = pair
+    out_db = float(edges.before[out_frame])
+    in_db = float(edges.after[in_frame])
+    # NaN is unmeasured. Silence (-inf) is a real measurement and sorts first.
+    if math.isnan(out_db) or math.isnan(in_db):
+        return (1, math.inf, math.inf, out_frame, in_frame)
+    louder = max(out_db, in_db)
+    if math.isinf(out_db) and math.isinf(in_db):
+        step = 0.0
+    elif math.isinf(out_db) or math.isinf(in_db):
+        step = math.inf
+    else:
+        step = abs(out_db - in_db)
+    return (0, louder, step, out_frame, in_frame)
+
+
+def _diverse(ranked: list[tuple[int, int]], top_k: int) -> list[tuple[int, int]]:
+    chosen: list[tuple[int, int]] = []
+    for pair in ranked:
+        if all(_apart(pair, earlier) for earlier in chosen):
+            chosen.append(pair)
+        if len(chosen) == top_k:
+            break
+    return chosen
+
+
+def _apart(one: tuple[int, int], other: tuple[int, int]) -> bool:
+    return max(abs(one[0] - other[0]), abs(one[1] - other[1])) >= DIVERSITY_FRAMES
+
+
+def _pack(pairs: list[tuple[int, int]], edges: _Edges, scale) -> tuple[dict | None, list[dict]]:
+    packed = [_candidate(out_frame, in_frame, edges, scale) for out_frame, in_frame in pairs]
+    if not packed:
+        return None, []
+    return packed[0], packed[1:]
+
+
+def _candidate(out_frame: int, in_frame: int, edges: _Edges, scale) -> dict:
+    out_db = float(edges.before[out_frame])
+    in_db = float(edges.after[in_frame])
+    notes: list[str] = []
+    unmeasured: list[str] = []
+    out_value = _db_value(out_db, "outgoing", notes, unmeasured)
+    in_value = _db_value(in_db, "incoming", notes, unmeasured)
+    if unmeasured:
+        louder_value = None
+        step_value = None
+        score = None
+    else:
+        louder = max(out_db, in_db)
+        louder_value = _finite_db(louder)
+        step_value = None if not math.isfinite(out_db) or not math.isfinite(in_db) else round(abs(out_db - in_db), 2)
+        score = _audio_score(louder, scale.low_db, scale.high_db)
+        quiet = scale.quiet_db
+        if louder_value is not None and louder > quiet:
+            notes.append(
+                f"louder edge is above the recording's quiet level ({quiet:.1f} dBFS)"
+            )
+    return {
+        "outgoing_end_s": round(frame_seconds(out_frame), 6),
+        "incoming_start_s": round(frame_seconds(in_frame), 6),
+        "outgoing_frame": out_frame,
+        "incoming_frame": in_frame,
+        "outgoing_sample": frame_sample(out_frame),
+        "incoming_sample": frame_sample(in_frame),
+        "removed_duration_s": round(frame_seconds(in_frame - out_frame), 6),
+        "scores": {"audio": score},
+        "measurements": {
+            "outgoing_edge_db": out_value,
+            "incoming_edge_db": in_value,
+            "louder_edge_db": louder_value if not unmeasured else None,
+            "level_step_db": step_value,
+        },
+        "warnings": notes,
+        "unmeasured": unmeasured,
+    }
+
+
+def _db_value(db: float, side: str, notes: list[str], unmeasured: list[str]) -> float | None:
+    if math.isnan(db):
+        unmeasured.append(f"{side}_edge_db")
+        return None
+    if math.isinf(db):
+        notes.append(f"{side} edge is digital silence")
+        return None
+    return round(db, 2)
+
+
+def _finite_db(db: float) -> float | None:
+    if math.isnan(db) or math.isinf(db):
+        return None
+    return round(db, 2)
+
+
+def _audio_score(louder_db: float, low_db: float, high_db: float) -> float | None:
+    """Map the louder edge onto 0..1. Quieter is lower. Not a probability."""
+    if math.isinf(louder_db) and louder_db < 0:
+        return 0.0
+    span = high_db - low_db
+    if span <= 0:
+        return None
+    scaled = (louder_db - low_db) / span
+    return round(min(1.0, max(0.0, scaled)), 4)
+
+
+def _payload(source, request, scale, best, alternatives, reason, counted, notes, mode) -> dict:
+    unmeasured = [_VISUAL, _MOTION]
+    version = _tool_version(unmeasured)
+    if scale.high_db <= scale.low_db:
+        unmeasured.append("audio score could not be normalized")
+    return {
+        "tool": "video-transition",
+        "tool_version": version,
+        "scoring_version": SCORING_VERSION,
+        "timebase": "source_seconds",
+        "score_scale": "provisional_0_to_1_lower_is_better",
+        "confidence": "uncalibrated",
+        "source": source,
+        "parameters": {
+            "outgoing_window_s": _as_list(request.outgoing_window),
+            "incoming_window_s": _as_list(request.incoming_window),
+            "required_removal_s": _as_list(request.required_removal),
+            "protected_speech_s": [list(item) for item in request.protected],
+            "top_k": request.top_k,
+            "edge": "10 ms RMS immediately outside the cut",
+            "rank": "quieter louder-edge first, then smaller level step, then earlier frame",
+            "diversity_frames": DIVERSITY_FRAMES,
+            "audio_score": (
+                "louder edge scaled from the recording's 10th percentile level "
+                "to its 90th; 0 is the quiet end"
+            ),
+        },
+        "recording_levels": {
+            "low_db": round(float(scale.low_db), 2),
+            "high_db": round(float(scale.high_db), 2),
+            "quiet_db": round(float(scale.quiet_db), 2),
+        },
+        "best": best,
+        "alternatives": alternatives,
+        "infeasible": reason,
+        "unmeasured": unmeasured,
+        "analysis": {
+            "mode": mode,
+            "feasible_pairs": counted,
+            "returned": (0 if best is None else 1 + len(alternatives)),
+            "notes": notes,
+        },
+    }
+
+
+def _as_list(window: tuple[float, float] | None) -> list[float] | None:
+    if window is None:
+        return None
+    return [window[0], window[1]]
+
+
+def _tool_version(unmeasured: list[str]) -> str | None:
+    try:
+        return package_version("video-transition")
+    except PackageNotFoundError:
+        unmeasured.append("tool version could not be read")
+        return None
+
+
+def _require_frame(seconds: float | None, name: str) -> int:
+    assert seconds is not None
+    frame = frame_at(seconds)
+    if frame is None:
+        nearest = int(round(max(0.0, seconds) * FRAME_RATE))
+        raise CutError(
+            f"{name} {seconds} is not a frame boundary. "
+            f"The nearest is frame {nearest} at {frame_seconds(nearest):.6f} s."
+        )
+    return frame
+
+
+def _reject_later_fields(data: dict) -> None:
+    source_b = data.get("source_b")
+    source = data.get("source")
+    if source_b is not None and source is not None and str(source_b) != str(source):
+        raise CutError(
+            "Milestone 1 only removes a range inside one file. source and source_b differ."
+        )
+    quality = data.get("quality")
+    if quality is not None and quality not in ("fast", "thorough"):
+        raise CutError(f"quality {quality!r} is not supported")
+
+
+def _reject_later_constraints(constraints: dict) -> None:
+    if constraints.get("allow_split_audio_video"):
+        raise CutError("split audio and video cuts are not in Milestone 1")
+    if constraints.get("allow_short_audio_crossfade"):
+        raise CutError("audio crossfades are not in Milestone 1")
+    kind = constraints.get("transition_type", "continuity")
+    if kind != "continuity":
+        raise CutError(f"transition type {kind!r} is not in Milestone 1; only continuity is")
+
+
+def _window(value: object, name: str) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise CutError(f"{name} must be [start, end] in seconds")
+    start = _number(value[0], name)
+    end = _number(value[1], name)
+    if end <= start:
+        raise CutError(f"{name} ends at {end} s, which is not after its start {start} s")
+    if start < 0:
+        raise CutError(f"{name} starts at {start} s, before the start of the file")
+    return (start, end)
+
+
+def _optional_time(value: object, name: str) -> float | None:
+    if value is None:
+        return None
+    return _number(value, name)
+
+
+def _number(value: object, name: str) -> float:
+    if not _is_time(value):
+        raise CutError(f"{name} must be a time in seconds")
+    return float(value)  # type: ignore[arg-type]
+
+
+def _is_time(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )

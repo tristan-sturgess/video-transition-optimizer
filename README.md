@@ -2,7 +2,7 @@
 
 Tools that let a coding agent (such as Claude Code) do basic, transcript-driven video editing on talking-head recordings: remove filler words, pauses, and mistakes, and place each cut where it is least noticeable.
 
-**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. `inspect` shows the audio level over any range of a recording. The cut tools are not built yet.
+**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. `inspect` shows the audio level over any range of a recording. `evaluate` scores one frame-aligned cut. `optimize` searches the allowed windows for quieter cut points. `preview` is not built yet.
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE). The project can be shared publicly. Commercial use of the software needs a separate license from the copyright holder.
 
@@ -49,6 +49,36 @@ It prints the words in the range, the quiet spans, and the dips (the lowest poin
 The image draws every 10 ms level for ranges up to 14.1 s, and the table has one row per 10 ms up to 3 s. A wider range still works. The output then says what was left out and which narrower range to ask for.
 
 The level counted as quiet is taken from the recording itself and printed. `--quiet-db` sets it by hand. More detail is in [docs/architecture.md](docs/architecture.md#audio-levels).
+
+## Evaluate and optimize
+
+```bash
+uv run video-transition optimize --request out/request.json --output out/candidates.json
+uv run video-transition evaluate --request out/evaluate.json --output out/scored.json
+```
+
+Both read a JSON request and write a JSON result outside `samples/`. The request names one source file. A second, different file is refused: Milestone 1 only removes a range inside one recording.
+
+`optimize` searches two windows for a cut that removes a required range and does not cut into protected speech. `evaluate` scores the one cut the request names. Audio and video use the same cut, and it has to fall on a frame boundary (1/24 s). A time between frames is an error; the message gives the nearest frame.
+
+The search ranks cuts by the RMS level of the 10 ms just before the outgoing cut and the 10 ms just after the incoming cut. The rank uses the louder of those two edges, which is the sound the join still touches. A cut through silence ranks first. Cuts at least three frames apart are returned, up to `top_k` (default 5), so a long silence does not come back as the same cut repeated. The audio score maps that louder edge between the file's 10th and 90th percentile levels, from 0 toward quiet to 1 toward loud. It is labeled uncalibrated. Visual and motion scores are not measured, and the result says so.
+
+A loud cut is still returned when it is the best one the windows allow. The tools do not accept or reject the edit. No feasible cut means the windows, the required removal, and the protected speech cannot be satisfied together, or the file does not cover them. It does not mean the cut would sound bad.
+
+```json
+{
+  "source": "fixtures/clips/ai-agents-uh-after-mean.mp4",
+  "outgoing_window_s": [4.7, 5.2],
+  "incoming_window_s": [6.4, 6.9],
+  "constraints": {
+    "required_removal_s": [5.2, 6.4],
+    "protected_speech_s": [[4.2, 4.55]]
+  },
+  "top_k": 5
+}
+```
+
+`evaluate` uses the same fields and adds `outgoing_end_s` and `incoming_start_s`. Those times have to be frame boundaries. The result's `outgoing_frame` and `incoming_frame` are the exact positions; the seconds are those frames divided by 24.
 
 ## Why
 

@@ -8,7 +8,38 @@ How the tools find and score the least distracting join between two pieces of me
 - audio analysis based on signal level
 - hard cuts, with audio and video cut at the same frame-aligned points
 
-Each section says whether it applies now or later. Names, fields, and numbers are a starting sketch and can change when the code is written.
+Each section says whether it applies now or later. The request sketch further down includes fields for later work. The shape Milestone 1 actually writes is in [Milestone 1 request and response](#milestone-1-request-and-response).
+
+## Milestone 1 request and response
+
+`evaluate` and `optimize` are audio-only. They cut on video frame boundaries and rank those boundaries by signal level. The caller passes windows and constraints. The tool does not choose them.
+
+```json
+{
+  "source": "recording.mp4",
+  "outgoing_window_s": [12.50, 12.90],
+  "incoming_window_s": [13.20, 13.60],
+  "constraints": {
+    "required_removal_s": [12.90, 13.20],
+    "protected_speech_s": [[12.10, 12.40], [13.70, 14.10]]
+  },
+  "top_k": 5
+}
+```
+
+`evaluate` adds `outgoing_end_s` and `incoming_start_s`, and those times have to be exact frame boundaries (`frame / 24`). `optimize` does not take a cut; it searches.
+
+What was decided while writing the tools:
+
+- **One file.** `source_b` may repeat `source`. A different file is an error. Split edits and audio crossfades are errors, not silent no-ops.
+- **Frame grid.** Frame `f` starts at `f / 24` seconds and at sample `(f * 44100 + 12) // 24` (the nearest sample, with a half-sample rounded up). A file with no video still uses this 24 fps grid, and the result says so.
+- **Edge level.** The level of a cut is the RMS of the 10 ms of audio immediately before the outgoing frame and immediately after the incoming frame. This is the same hop `inspect` uses. A missing edge, because the cut is at the very start or end of the file, is left unmeasured. Digital silence is reported as silence.
+- **Rank.** Quieter louder-edge first. A smaller step between the two edges breaks a tie, then the earlier frame. The best feasible cut is always included. Further cuts are kept only when they are at least 3 frames away from one already returned, so one quiet stretch does not fill the list.
+- **Score.** `scores.audio` maps the louder edge from 0 at the file's 10th percentile level to 1 at its 90th. Lower is quieter. `recording_levels` repeats those anchors. The score is uncalibrated. Visual and motion components are listed under `unmeasured` and are not numbers.
+- **Warning.** A candidate whose louder edge is above the file's quiet level (halfway between the 10th and 90th percentiles, the same level `inspect` uses) carries a warning. The candidate is still returned.
+- **No feasible cut.** The result has `best: null` and an `infeasible` reason. That happens when the windows, the required removal, and the protected ranges have no cut in common, or the range is outside the file. It does not happen because the cut is loud.
+
+`scoring_version` is `audio-level-1`. The seconds in the result are rounded; `outgoing_frame`, `incoming_frame`, `outgoing_sample`, and `incoming_sample` are the exact positions.
 
 ## The core idea
 
@@ -50,7 +81,7 @@ A lower visual score never justifies cutting more speech.
 
 ## Request and response sketch
 
-An example request to remove a filler word from one recording. The timestamps are illustrative.
+The fields below are the later shape. Milestone 1 reads and writes the smaller request in the section above. An example of the later request, for a filler word in one recording. The timestamps are illustrative.
 
 ```json
 {
