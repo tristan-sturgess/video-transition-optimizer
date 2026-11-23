@@ -12,7 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from video_transition.cuts import apply_visual, evaluate, nearest_frame, optimize, parse_request
+from video_transition.cuts import apply_face, apply_visual, evaluate, nearest_frame, optimize, parse_request
+from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, score_face_pair
 from video_transition.frames import compare_frames, read_downscaled_video
 from video_transition.media import probe_file, read_pcm
 from video_transition.view import load_transcript
@@ -311,6 +312,10 @@ def main() -> None:
             )
         pixels = read_downscaled_video(path, through)
         apply_visual(optimized, pixels, 0)
+        face_pixels = read_downscaled_video(
+            path, through, width=FACE_WIDTH, height=FACE_HEIGHT
+        )
+        apply_face(optimized, face_pixels, 0)
         row["elapsed_s"] = round(time.perf_counter() - started, 3)
         row["optimize"] = _shrink(optimized, origin)
         row["visual_manifest"] = _visual_at(pixels, ref_out, ref_in)
@@ -318,6 +323,8 @@ def main() -> None:
             "frames_read": int(pixels.shape[0]),
             "ssim_min": _ssim_span(pixels),
         }
+        row["face_manifest"] = _face_at(face_pixels, ref_out, ref_in)
+        row["face_span"] = _face_span(face_pixels)
 
         naive_out = _outward_frame(windows["required"][0], origin, side="out")
         naive_in = _outward_frame(windows["required"][1], origin, side="in")
@@ -347,8 +354,11 @@ def main() -> None:
     summary = _visual_summary(results)
     summary_path = ROOT / "out" / "video-summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    face_summary = _face_summary(results)
+    face_path = ROOT / "out" / "face-summary.json"
+    face_path.write_text(json.dumps(face_summary, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {destination}", flush=True)
-    print(json.dumps(summary["headline"], indent=2), flush=True)
+    print(json.dumps(face_summary["headline"], indent=2), flush=True)
 
 
 def _visual_at(pixels: np.ndarray, out_frame: int, in_frame: int) -> dict | None:
@@ -360,6 +370,164 @@ def _visual_at(pixels: np.ndarray, out_frame: int, in_frame: int) -> dict | None
     stats["outgoing_frame"] = out_frame
     stats["incoming_frame"] = in_frame
     return stats
+
+
+def _face_at(pixels: np.ndarray, out_frame: int, in_frame: int) -> dict | None:
+    if out_frame < 1 or in_frame < 0:
+        return None
+    if out_frame - 1 >= len(pixels) or in_frame >= len(pixels):
+        return None
+    stats = score_face_pair(pixels[out_frame - 1], pixels[in_frame])
+    stats["outgoing_frame"] = out_frame
+    stats["incoming_frame"] = in_frame
+    return stats
+
+
+def _face_span(pixels: np.ndarray) -> dict:
+    """Face SSIM of ordinary steps, so a join can be compared with no cut at all."""
+
+    def pack(values: list[float]) -> dict | None:
+        if not values:
+            return None
+        return {
+            "min": round(min(values), 4),
+            "median": round(float(np.median(values)), 4),
+            "max": round(max(values), 4),
+            "n": len(values),
+        }
+
+    def take(step: int, stride: int) -> list[float]:
+        values = []
+        for index in range(0, len(pixels) - step, stride):
+            stats = score_face_pair(pixels[index], pixels[index + step])
+            if stats["ssim"] is not None:
+                values.append(stats["ssim"])
+        return values
+
+    return {"adjacent": pack(take(1, 6)), "one_second": pack(take(24, 12))}
+
+
+def _face_summary(results: list[dict]) -> dict:
+    """Same questions as the whole-frame report, using the face crop."""
+    removed = [row for row in results if str(row["kind"]).startswith("removed")]
+    kept = [row for row in results if str(row["kind"]).startswith("kept")]
+    rows = []
+    his_smoother = 0
+    near_closer = 0
+    near_groups = 0
+    gaps = []
+    missing = 0
+    for row in removed:
+        best = row["optimize"]["best"]
+        manifest = row.get("face_manifest")
+        if (
+            best is None
+            or manifest is None
+            or best.get("face_ssim") is None
+            or manifest.get("ssim") is None
+        ):
+            missing += 1
+            rows.append({"id": row["id"], "missing": True})
+            continue
+        candidates = [best, *row["optimize"]["alternatives"]]
+        best_delta = tuple(row["comparison"]["best_delta_frames"])
+        best_level = _level(best)
+        near = []
+        for candidate in candidates:
+            level = _level(candidate)
+            if best_level is None or level is None or candidate.get("face_ssim") is None:
+                continue
+            if level <= best_level + 1.0:
+                delta = (
+                    candidate["outgoing_frame"] - manifest["outgoing_frame"],
+                    candidate["incoming_frame"] - manifest["incoming_frame"],
+                )
+                near.append((candidate, delta))
+        if len(near) >= 2:
+            near_groups += 1
+        smoothest = max(near, key=lambda item: item[0]["face_ssim"]) if near else None
+        closer = False
+        if smoothest is not None and _worse(smoothest[1]) < _worse(best_delta):
+            closer = True
+            near_closer += 1
+        if manifest["ssim"] > best["face_ssim"] + 0.001:
+            his_smoother += 1
+        gaps.append(round(manifest["ssim"] - best["face_ssim"], 4))
+        rows.append({
+            "id": row["id"],
+            "kind": row["kind"],
+            "best_delta_frames": list(best_delta),
+            "manifest_ssim": manifest["ssim"],
+            "manifest_mad": manifest["mean_abs_diff"],
+            "best_ssim": best["face_ssim"],
+            "best_mad": best["face_mean_abs_diff"],
+            "best_frame_ssim": best.get("ssim"),
+            "his_smoother": manifest["ssim"] > best["face_ssim"] + 0.001,
+            "near_count": len(near),
+            "smoothest_is_closer": closer,
+            "smoothest_delta": list(smoothest[1]) if smoothest else None,
+            "smoothest_ssim": smoothest[0]["face_ssim"] if smoothest else None,
+            "returned": [
+                {
+                    "delta": [
+                        candidate["outgoing_frame"] - manifest["outgoing_frame"],
+                        candidate["incoming_frame"] - manifest["incoming_frame"],
+                    ],
+                    "face_ssim": candidate.get("face_ssim"),
+                    "face_mad": candidate.get("face_mean_abs_diff"),
+                    "frame_ssim": candidate.get("ssim"),
+                    "louder_db": candidate.get("louder_edge_db"),
+                }
+                for candidate in candidates
+            ],
+            "adjacent": (row.get("face_span") or {}).get("adjacent"),
+            "one_second": (row.get("face_span") or {}).get("one_second"),
+            "outgoing_box": manifest.get("outgoing_box"),
+            "incoming_box": manifest.get("incoming_box"),
+            "best_outgoing_box": best.get("outgoing_face_box"),
+            "best_incoming_box": best.get("incoming_face_box"),
+        })
+
+    def values(group, key):
+        found = []
+        for row in group:
+            best = row["optimize"]["best"]
+            if best and best.get(key) is not None:
+                found.append(best[key])
+        return found
+
+    return {
+        "headline": {
+            "removed": len(removed),
+            "kept": len(kept),
+            "missing": missing,
+            "his_ssim_higher": his_smoother,
+            "near_quiet_groups": near_groups,
+            "smoothest_near_cut_closer": near_closer,
+            "ssim_gap_manifest_minus_best": {
+                "min": min(gaps) if gaps else None,
+                "median": round(float(np.median(gaps)), 4) if gaps else None,
+                "max": max(gaps) if gaps else None,
+            },
+            "best_face_ssim_removed": _pack_values(values(removed, "face_ssim")),
+            "best_face_ssim_kept": _pack_values(values(kept, "face_ssim")),
+            "best_face_mad_removed": _pack_values(values(removed, "face_mean_abs_diff")),
+            "best_face_mad_kept": _pack_values(values(kept, "face_mean_abs_diff")),
+        },
+        "removed": rows,
+        "kept": [
+            {
+                "id": row["id"],
+                "best_face_ssim": row["optimize"]["best"].get("face_ssim") if row["optimize"]["best"] else None,
+                "best_face_mad": row["optimize"]["best"].get("face_mean_abs_diff") if row["optimize"]["best"] else None,
+                "manifest_ssim": (row.get("face_manifest") or {}).get("ssim"),
+                "manifest_mad": (row.get("face_manifest") or {}).get("mean_abs_diff"),
+                "adjacent": (row.get("face_span") or {}).get("adjacent"),
+                "one_second": (row.get("face_span") or {}).get("one_second"),
+            }
+            for row in kept
+        ],
+    }
 
 
 def _ssim_span(pixels: np.ndarray) -> dict:
@@ -558,6 +726,11 @@ def _shrink(result: dict, origin: float) -> dict:
             "visual": candidate["scores"].get("visual"),
             "ssim": candidate["measurements"].get("ssim"),
             "mean_abs_diff": candidate["measurements"].get("mean_abs_diff"),
+            "face_ssim": candidate["measurements"].get("face_ssim"),
+            "face_mean_abs_diff": candidate["measurements"].get("face_mean_abs_diff"),
+            "face": candidate["scores"].get("face"),
+            "outgoing_face_box": candidate["measurements"].get("outgoing_face_box"),
+            "incoming_face_box": candidate["measurements"].get("incoming_face_box"),
             "outgoing_picture_frame": candidate.get("outgoing_picture_frame"),
             "incoming_picture_frame": candidate.get("incoming_picture_frame"),
             "louder_edge_db": candidate["measurements"]["louder_edge_db"],

@@ -9,6 +9,7 @@ import numpy as np
 from video_transition.cli import run
 from video_transition.cuts import (
     CutError,
+    apply_face,
     apply_visual,
     evaluate,
     frame_at,
@@ -17,6 +18,7 @@ from video_transition.cuts import (
     optimize,
     parse_request,
 )
+from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, largest_face, score_face_pair
 from video_transition.frames import FRAME_HEIGHT, FRAME_WIDTH, compare_frames
 
 
@@ -71,6 +73,7 @@ class OptimizeTest(unittest.TestCase):
         self.assertEqual(best["scores"]["audio"], 0.0)
         self.assertIn("digital silence", " ".join(best["warnings"]))
         self.assertIn("visual_discontinuity", result["unmeasured"])
+        self.assertIn("face_discontinuity", result["unmeasured"])
         self.assertIn("motion_discontinuity", result["unmeasured"])
         self.assertEqual(result["confidence"], "uncalibrated")
 
@@ -268,6 +271,7 @@ class VisualTest(unittest.TestCase):
         ]
         self.assertEqual(before, after)
         self.assertNotIn("visual_discontinuity", result["unmeasured"])
+        self.assertIn("face_discontinuity", result["unmeasured"])
         self.assertIn("motion_discontinuity", result["unmeasured"])
         self.assertEqual(result["scoring_version"], "audio-level-1+frame-1")
         self.assertIsNotNone(result["best"]["scores"]["visual"])
@@ -293,6 +297,38 @@ class VisualTest(unittest.TestCase):
         self.assertIsNone(result["best"]["scores"]["visual"])
         self.assertIn("visual", result["best"]["unmeasured"])
         self.assertIn("visual_discontinuity", result["unmeasured"])
+
+
+class FaceTest(unittest.TestCase):
+    def test_a_blank_frame_has_no_face(self):
+        blank = np.zeros((FACE_HEIGHT, FACE_WIDTH, 3), dtype=np.uint8)
+        self.assertIsNone(largest_face(blank))
+        scored = score_face_pair(blank, blank)
+        self.assertIsNone(scored["ssim"])
+        self.assertEqual(scored["missing"], ["outgoing", "incoming"])
+
+    def test_the_same_face_scores_zero_and_does_not_change_the_order(self):
+        path = Path("fixtures/clips/ai-agents-uh-after-mean.mp4")
+        if not path.is_file():
+            self.skipTest("fixture clip is not in this checkout")
+        from video_transition.frames import read_downscaled_video
+
+        frames = read_downscaled_video(path, 48, width=FACE_WIDTH, height=FACE_HEIGHT)
+        same = score_face_pair(frames[24], frames[24])
+        self.assertEqual(same["ssim"], 1.0)
+        self.assertEqual(same["visual"], 0.0)
+        self.assertIsNotNone(same["outgoing_box"])
+
+        samples = loud_silence_loud()
+        result = optimize(samples, 1.5, request(), source())
+        before = result["best"]["outgoing_frame"]
+        # The synthetic audio's frames are not in this clip. Score the clip's
+        # own early frames by pretending they are file frames 0..N.
+        apply_face(result, frames, 0)
+        self.assertEqual(result["best"]["outgoing_frame"], before)
+        self.assertEqual(result["scoring_version"], "audio-level-1+face-1")
+        self.assertNotIn("face_discontinuity", result["unmeasured"])
+        self.assertIsNotNone(result["best"]["scores"]["face"])
 
 
 class CommandTest(unittest.TestCase):

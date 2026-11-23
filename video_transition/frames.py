@@ -36,15 +36,25 @@ VISUAL_DESCRIPTION = (
 )
 
 
-def read_downscaled_video(path: Path, through_frame: int) -> np.ndarray:
-    """Frames 0 through `through_frame`, inclusive, as 160x90 RGB.
+def read_downscaled_video(
+    path: Path,
+    through_frame: int,
+    *,
+    width: int = FRAME_WIDTH,
+    height: int = FRAME_HEIGHT,
+) -> np.ndarray:
+    """Frames 0 through `through_frame`, inclusive, as RGB of the given size.
 
-    One ffmpeg decode from the start of the file, scaled while decoding.
-    If the file ends sooner, the array is shorter. Frame i is index i.
+    The default size is the 160x90 whole-frame measurement. Face detection
+    asks for 320x180. One ffmpeg decode from the start of the file, scaled
+    while decoding. If the file ends sooner, the array is shorter. Frame i
+    is index i.
     """
+    if width < 1 or height < 1:
+        raise MediaError(f"frame size {width}x{height} is not usable")
     if through_frame < 0:
         raise MediaError(f"frame {through_frame} is before the start of the file")
-    frame_bytes = FRAME_WIDTH * FRAME_HEIGHT * 3
+    frame_bytes = width * height * 3
     cmd = [
         "ffmpeg",
         "-hide_banner",
@@ -56,7 +66,7 @@ def read_downscaled_video(path: Path, through_frame: int) -> np.ndarray:
         "0:v:0",
         "-an",
         "-vf",
-        f"scale={FRAME_WIDTH}:{FRAME_HEIGHT}:flags=bilinear,format=rgb24",
+        f"scale={width}:{height}:flags=bilinear,format=rgb24",
         "-frames:v",
         str(through_frame + 1),
         "-f",
@@ -80,23 +90,41 @@ def read_downscaled_video(path: Path, through_frame: int) -> np.ndarray:
     if len(raw) < frame_bytes or len(raw) % frame_bytes != 0:
         raise MediaError(
             f"ffmpeg returned {len(raw)} bytes of video from {path}, "
-            f"which is not a whole number of {FRAME_WIDTH}x{FRAME_HEIGHT} frames"
+            f"which is not a whole number of {width}x{height} frames"
         )
     count = len(raw) // frame_bytes
-    return np.frombuffer(raw, dtype=np.uint8).reshape((count, FRAME_HEIGHT, FRAME_WIDTH, 3))
+    return np.frombuffer(raw, dtype=np.uint8).reshape((count, height, width, 3))
 
 
 def compare_frames(outgoing: np.ndarray, incoming: np.ndarray) -> dict:
-    """Mean absolute RGB difference and luma SSIM of two downscaled frames.
+    """Mean absolute RGB difference and luma SSIM of two 160x90 frames.
 
     `visual` is 1 - SSIM, so a lower number is a more similar pair. Identical
     frames score 0. The value is not calibrated and is not a probability.
     """
     _check_frame(outgoing)
     _check_frame(incoming)
-    difference = np.abs(outgoing.astype(np.int16) - incoming.astype(np.int16))
+    return compare_images(outgoing, incoming)
+
+
+def compare_images(left: np.ndarray, right: np.ndarray) -> dict:
+    """Same difference and SSIM as `compare_frames`, for any matching RGB pair.
+
+    Both images must be uint8 RGB and at least 11 pixels on a side, which is
+    the SSIM window. The whole-frame path uses 160x90. The face crop uses 64x64.
+    """
+    if left.shape != right.shape or left.ndim != 3 or left.shape[2] != 3:
+        raise MediaError(
+            f"the two pictures must be the same RGB shape, got {left.shape} and {right.shape}"
+        )
+    if left.dtype != np.uint8 or min(left.shape[0], left.shape[1]) < _SSIM_SIZE:
+        raise MediaError(
+            f"a picture must be uint8 RGB and at least {_SSIM_SIZE} pixels on a side, "
+            f"got {left.dtype} {left.shape}"
+        )
+    difference = np.abs(left.astype(np.int16) - right.astype(np.int16))
     mad = float(difference.mean())
-    ssim = _ssim(_luma(outgoing), _luma(incoming))
+    ssim = _ssim(_luma(left), _luma(right))
     visual = min(1.0, max(0.0, 1.0 - ssim))
     return {
         "mean_abs_diff": round(mad, 3),

@@ -5,9 +5,9 @@ audio level. A quieter edge ranks first. The score does not decide whether the
 cut should be used: a loud but feasible cut is still returned.
 
 When downscaled frames are supplied, each returned cut also reports how
-different the two frames at the join are. That number is not part of the rank.
-Motion is not measured. A measurement that could not be made is listed instead
-of filled in.
+different the two frames at the join are, for the whole frame and for the
+face region. Those numbers are not part of the rank. Motion is not measured.
+A measurement that could not be made is listed instead of filled in.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from importlib.metadata import version as package_version
 
 import numpy as np
 
+from video_transition.faces import FACE_DESCRIPTION, score_face_pair
 from video_transition.frames import VISUAL_DESCRIPTION, compare_frames
 from video_transition.levels import HOP_SAMPLES, rms_per_hop, to_db
 from video_transition.view import measure_scale
@@ -35,6 +36,7 @@ _TIME_EPS = 1e-6
 _FRAME_TOLERANCE = 0.5 / SAMPLE_RATE
 
 _VISUAL = "visual_discontinuity"
+_FACE = "face_discontinuity"
 _MOTION = "motion_discontinuity"
 
 
@@ -177,6 +179,29 @@ def apply_visual(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
         payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _VISUAL]
         payload["parameters"]["visual"] = VISUAL_DESCRIPTION
         payload["parameters"]["visual_rank"] = "not used; the audio order is unchanged"
+    return payload
+
+
+def apply_face(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
+    """Add face-region measurements. Does not reorder the audio ranking.
+
+    `frames[i]` is file frame `origin + i`, uint8 RGB at 320x180. A cut with
+    no face on either side keeps a null face score and says which side.
+    """
+    candidates = [payload.get("best"), *payload.get("alternatives", [])]
+    measured = False
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        if _fill_face(candidate, frames, origin):
+            measured = True
+    if measured:
+        version = payload["scoring_version"]
+        if not version.endswith("+face-1") and "+face-1" not in version:
+            payload["scoring_version"] = f"{version}+face-1"
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _FACE]
+        payload["parameters"]["face"] = FACE_DESCRIPTION
+        payload["parameters"]["face_rank"] = "not used; the audio order is unchanged"
     return payload
 
 
@@ -438,6 +463,34 @@ def _fill_visual(candidate: dict, frames: np.ndarray, origin: int) -> bool:
     return True
 
 
+def _fill_face(candidate: dict, frames: np.ndarray, origin: int) -> bool:
+    """True when both frames had a face and were scored."""
+    out_frame = candidate["outgoing_frame"]
+    in_frame = candidate["incoming_frame"]
+    picture_out = out_frame - 1
+    outgoing = _frame_at(frames, origin, picture_out)
+    incoming = _frame_at(frames, origin, in_frame)
+    measurements = candidate["measurements"]
+    if outgoing is None or incoming is None:
+        candidate["scores"]["face"] = None
+        measurements["face_mean_abs_diff"] = None
+        measurements["face_ssim"] = None
+        measurements["outgoing_face_box"] = None
+        measurements["incoming_face_box"] = None
+        candidate["unmeasured"].append("face")
+        return False
+    stats = score_face_pair(outgoing, incoming)
+    measurements["outgoing_face_box"] = stats["outgoing_box"]
+    measurements["incoming_face_box"] = stats["incoming_box"]
+    measurements["face_mean_abs_diff"] = stats["mean_abs_diff"]
+    measurements["face_ssim"] = stats["ssim"]
+    candidate["scores"]["face"] = stats["visual"]
+    if stats["missing"]:
+        candidate["unmeasured"].append("face:" + ",".join(stats["missing"]))
+        return False
+    return True
+
+
 def _frame_at(frames: np.ndarray, origin: int, frame: int) -> np.ndarray | None:
     if frame < origin:
         return None
@@ -475,7 +528,7 @@ def _audio_score(louder_db: float, low_db: float, high_db: float) -> float | Non
 
 
 def _payload(source, request, scale, best, alternatives, reason, counted, notes, mode) -> dict:
-    unmeasured = [_VISUAL, _MOTION]
+    unmeasured = [_VISUAL, _FACE, _MOTION]
     version = _tool_version(unmeasured)
     if scale.high_db <= scale.low_db:
         unmeasured.append("audio score could not be normalized")

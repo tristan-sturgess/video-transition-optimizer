@@ -40,8 +40,8 @@ Command names are illustrative.
 | Tool | Purpose | When |
 | --- | --- | --- |
 | `transcribe` | Word-level transcript with timestamps, keeping filler words and other disfluencies | Milestone 1 |
-| `evaluate` | Score one specific cut exactly. Reports the whole-frame picture difference beside the audio score. | Milestone 1. Built. Audio ranks. |
-| `optimize` | Search the permitted windows and return ranked candidate cuts. The picture difference is reported and does not change the order. | Milestone 1. Built. The agent still chooses whether to cut. |
+| `evaluate` | Score one specific cut exactly. Reports whole-frame and face-region difference beside the audio score. | Milestone 1. Built. Audio ranks. |
+| `optimize` | Search the permitted windows and return ranked candidate cuts. Picture and face numbers are reported and do not change the order. | Milestone 1. Built. The agent still chooses whether to cut. |
 | `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). A contact sheet of the frames before and after a join is still to do. | Milestone 1 for audio. |
 | `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points, including any fades. Ideally shows the original and the edited version for comparison. | Milestone 1 |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
@@ -179,7 +179,7 @@ Whether an agent can pick good cut points from these views has not been tested y
 
 ## Building blocks
 
-Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels and Matplotlib for the `inspect` image.
+Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels, Matplotlib for the `inspect` image, and OpenCV 4 for the Haar face detector. The cascade file ships with the package. Face landmarks are not in use.
 
 | Need | Candidates |
 | --- | --- |
@@ -199,5 +199,5 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 | --- | --- | --- |
 | Whether audio cut points can sit between video frames | No. Milestone 1 cuts audio and video on the same frame-aligned points. `evaluate` rejects a time that is not a frame boundary. | If steps of one frame (42 ms) prove too coarse for clean audio |
 | Audio fades at the join | None. Milestone 1 returns a hard cut. | When clicks are audible in previews |
-| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. The picture is reported as raw mean absolute difference and SSIM, with `scores.visual` = 1 − SSIM, and is not weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
+| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Whole-frame and face-region difference and SSIM are reported raw (`scores.visual` and `scores.face` are each 1 − SSIM) and are not weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
 | Variable frame rate and other formats | Assume the sample format, verify it, fail clearly | When a source that differs turns up |
