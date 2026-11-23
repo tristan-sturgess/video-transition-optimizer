@@ -112,3 +112,13 @@ Format, the same for every file: 1920×1080 H.264 video at a constant 24 fps, 44
 The Riverside transcripts have a timestamp per paragraph only, and the text is cleaned up: no "um"s, though some repeated words remain. They are useful for reading what was said, but not for placing cuts.
 
 The media files total about 1 GB, so `samples/` is ignored by git.
+
+## Fixtures
+
+`fixtures/` is the subset kept in git. A fresh clone can run the tools on it without the full recordings.
+
+`fixtures/audio/` has the five raw tracks as FLAC, and a word-level transcript of each file beside it. The FLAC decodes to the same samples as the WAV in `samples/`. The transcript times are times in that file.
+
+`fixtures/clips/` has 23 short excerpts of the raw video. Each one is a cut the finished edit made, or a filler the edit left in, with five seconds of the recording on either side. The picture is re-encoded, so the frames are not the original pixels. The audio is the matching stretch of the WAV, so a level measured on the clip is the same measurement as on the full track. Time inside a clip starts at 0. `fixtures/manifest.json` records where that stretch sits in the raw recording, and what was removed or left in.
+
+`hiden context` has a track and a transcript, and no clips. It has no finished edit, so there is no record of which cuts were made.

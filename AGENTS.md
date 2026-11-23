@@ -50,5 +50,6 @@ Getting from a fresh clone to working tools should take as little effort as poss
 
 ## Working with the samples
 
+- `fixtures/` is the committed subset: full raw tracks as FLAC, their transcripts, and short video clips. `samples/` is the full local archive.
 - File and folder names contain spaces and apostrophes. Quote every path.
 - All samples share one format (1080p, constant 24 fps, 44.1 kHz mono). Code may assume this for now, but it must check the assumption with `ffprobe` and fail with a clear error rather than produce wrong timestamps on a file that differs.

@@ -1,4 +1,4 @@
-# Sample recordings: about 1 GB of media, kept local for now
+# Full recordings, about 1 GB, kept local. The committed subset is fixtures/.
 samples/
 
 # Python environment and build output

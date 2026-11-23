@@ -1,0 +1,4651 @@
+{
+  "tool": "video-transition",
+  "tool_version": "0.1.0",
+  "source": {
+    "path": "fixtures/audio/client-project-scoping.flac",
+    "duration_seconds": 326.123,
+    "audio": {
+      "codec": "flac",
+      "sample_rate": 44100,
+      "channels": 1
+    },
+    "video": null
+  },
+  "model": {
+    "name": "large",
+    "id": "nyralabs/CrisperWhisper2.0_large",
+    "backend": "transformers",
+    "device": "cuda",
+    "compute_type": "float16",
+    "mode": "verbatim",
+    "language": "en",
+    "timing_method": "attention",
+    "crisperwhisper_version": "2.1.0",
+    "torch_version": "2.11.0+cu128"
+  },
+  "text": "[UH] That's that's very interesting. One of the hardest parts of building software isn't writing the code. It's shipping the right first version. Hi, my name's Tristan. I'm a software engineer, and today I'm going to tell you about a project where the most valuable thing I did is not building the whole thing at once. A client came to me with a big exciting idea. They wanted to use AI to automate their entire proposal writing workflow. Proposals are how they sell their company to a client as the best fit for a project. And a big part of that is digging up past projects that are similar to the new one. But similar could mean almost anything. They could be same sector, same building type, similar use case. And it's different for each proposal. So it was genuinely an exciting idea. And it was a great fit for AI. The workflow was relatively self-contained and they had years of past proposals that I could use both to figure out how to build the system and for the agent to reference during use. The tempting move was just to start building the whole thing. But I knew that an automated proposal writing tool would require a lot of assumptions and that it would be a while before I could validate those assumptions with real users. So instead of asking how do I build this whole thing, I asked what's the smallest version that's actually worth shipping? For me, that meant something with three properties. It had to be small enough to build quickly, it had to solve a real problem on its own, and it had to move us towards the ultimate goal of total automation. To find that version, I spent time with the client understanding how proposals got written by humans. And it turned out they weren't just filling in templates. Each request for proposals had specific components that the response had to address. So every proposal was pretty different. But one thing came up over and over again. Before anyone could write it, they had to dig through some past work to find relevant projects to reference. That searching and extracting was a lot of the time it took to write the proposal. So that was the first version. Finding references was a slow, painful process, so that made search valuable on its own. And it was also the foundation that full automation would eventually need. So we agreed the first release would be a centralized file store with natural language search and a basic AI agent over the top [UH] that's much simpler to build and it still addressed a real bottleneck for them. It turned out to be a great asset. It saved them a lot of time, it made it way easier to find past projects and it meant that they didn't have to go to senior partners to find [UM] to find [UH] documentation. But the most valuable thing for me wasn't the time savings, it was the information that I gained. Once people were actually using the system, I could watch how they used it. And I saw that they weren't really asking about the text in the documents. They were asking about the projects that the documents were part of. Questions like which projects involved RCMP facilities. And the search system handled these pretty badly because underneath it only saw t- document text. It didn't see projects. And that told me that the real problem with [UH] proposal automation wasn't just retrieval, it was teaching the system how to understand projects as discrete entities with history and relationships to each other. And I only learned that because I shipped something small and put it in front of real users. If I tried to build full automation from day one, I'd have built the whole thing on the assumption that this was just a retrieval problem, and I wouldn't have realized that mistake until after that incorrect assumption had influenced the entire project architecture. Shipping the first version didn't just deliver value sooner, it let me test my assumptions about the problem. So the point isn't just that I made the project less ambitious to ship faster. It's that finding the right first version also showed me what I misunderstood about the problem and [UM] what I had missed. So next time you're staring down an ambitious build, it's worth asking what's the smallest version of this that would actually help? Because it's way better to find out what you got wrong whilst being wrong is still cheap. Thanks for watching.",
+  "words": [
+    {
+      "word": "[UH]",
+      "start": 3.52,
+      "end": 3.7,
+      "probability": 0.46
+    },
+    {
+      "word": "That's",
+      "start": 4.9,
+      "end": 5.14,
+      "probability": 0.526
+    },
+    {
+      "word": "that's",
+      "start": 5.14,
+      "end": 5.66,
+      "probability": 0.555
+    },
+    {
+      "word": "very",
+      "start": 5.66,
+      "end": 5.84,
+      "probability": 0.709
+    },
+    {
+      "word": "interesting.",
+      "start": 5.84,
+      "end": 6.6,
+      "probability": 0.844
+    },
+    {
+      "word": "One",
+      "start": 30.6,
+      "end": 30.67,
+      "probability": 0.931
+    },
+    {
+      "word": "of",
+      "start": 30.67,
+      "end": 30.78,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 30.78,
+      "end": 30.86,
+      "probability": 1.0
+    },
+    {
+      "word": "hardest",
+      "start": 30.86,
+      "end": 31.24,
+      "probability": 0.999
+    },
+    {
+      "word": "parts",
+      "start": 31.24,
+      "end": 31.54,
+      "probability": 0.997
+    },
+    {
+      "word": "of",
+      "start": 31.54,
+      "end": 31.7,
+      "probability": 0.993
+    },
+    {
+      "word": "building",
+      "start": 31.7,
+      "end": 32.02,
+      "probability": 0.996
+    },
+    {
+      "word": "software",
+      "start": 32.02,
+      "end": 32.46,
+      "probability": 0.997
+    },
+    {
+      "word": "isn't",
+      "start": 32.58,
+      "end": 32.88,
+      "probability": 0.993
+    },
+    {
+      "word": "writing",
+      "start": 33.48,
+      "end": 33.7,
+      "probability": 0.984
+    },
+    {
+      "word": "the",
+      "start": 33.7,
+      "end": 33.82,
+      "probability": 0.982
+    },
+    {
+      "word": "code.",
+      "start": 33.82,
+      "end": 34.3,
+      "probability": 0.747
+    },
+    {
+      "word": "It's",
+      "start": 34.3,
+      "end": 34.44,
+      "probability": 0.997
+    },
+    {
+      "word": "shipping",
+      "start": 34.44,
+      "end": 34.74,
+      "probability": 0.989
+    },
+    {
+      "word": "the",
+      "start": 34.74,
+      "end": 34.88,
+      "probability": 0.998
+    },
+    {
+      "word": "right",
+      "start": 34.88,
+      "end": 35.1,
+      "probability": 0.674
+    },
+    {
+      "word": "first",
+      "start": 35.1,
+      "end": 35.46,
+      "probability": 0.568
+    },
+    {
+      "word": "version.",
+      "start": 35.46,
+      "end": 35.96,
+      "probability": 0.997
+    },
+    {
+      "word": "Hi,",
+      "start": 37.22,
+      "end": 37.52,
+      "probability": 0.732
+    },
+    {
+      "word": "my",
+      "start": 37.86,
+      "end": 37.98,
+      "probability": 0.977
+    },
+    {
+      "word": "name's",
+      "start": 37.98,
+      "end": 38.2,
+      "probability": 0.922
+    },
+    {
+      "word": "Tristan.",
+      "start": 38.2,
+      "end": 38.6,
+      "probability": 0.886
+    },
+    {
+      "word": "I'm",
+      "start": 38.82,
+      "end": 38.92,
+      "probability": 0.998
+    },
+    {
+      "word": "a",
+      "start": 38.92,
+      "end": 38.98,
+      "probability": 0.998
+    },
+    {
+      "word": "software",
+      "start": 38.98,
+      "end": 39.36,
+      "probability": 0.954
+    },
+    {
+      "word": "engineer,",
+      "start": 39.36,
+      "end": 39.78,
+      "probability": 0.669
+    },
+    {
+      "word": "and",
+      "start": 40.04,
+      "end": 40.16,
+      "probability": 0.999
+    },
+    {
+      "word": "today",
+      "start": 40.16,
+      "end": 40.32,
+      "probability": 0.998
+    },
+    {
+      "word": "I'm",
+      "start": 40.32,
+      "end": 40.74,
+      "probability": 0.968
+    },
+    {
+      "word": "going",
+      "start": 40.74,
+      "end": 40.88,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 40.88,
+      "end": 40.98,
+      "probability": 1.0
+    },
+    {
+      "word": "tell",
+      "start": 40.98,
+      "end": 41.06,
+      "probability": 0.999
+    },
+    {
+      "word": "you",
+      "start": 41.06,
+      "end": 41.2,
+      "probability": 0.998
+    },
+    {
+      "word": "about",
+      "start": 41.2,
+      "end": 41.38,
+      "probability": 0.998
+    },
+    {
+      "word": "a",
+      "start": 41.38,
+      "end": 41.46,
+      "probability": 0.998
+    },
+    {
+      "word": "project",
+      "start": 41.46,
+      "end": 41.98,
+      "probability": 0.999
+    },
+    {
+      "word": "where",
+      "start": 41.98,
+      "end": 42.3,
+      "probability": 0.993
+    },
+    {
+      "word": "the",
+      "start": 42.3,
+      "end": 42.42,
+      "probability": 0.995
+    },
+    {
+      "word": "most",
+      "start": 42.42,
+      "end": 42.62,
+      "probability": 0.999
+    },
+    {
+      "word": "valuable",
+      "start": 42.62,
+      "end": 42.98,
+      "probability": 0.999
+    },
+    {
+      "word": "thing",
+      "start": 42.98,
+      "end": 43.18,
+      "probability": 0.998
+    },
+    {
+      "word": "I",
+      "start": 43.18,
+      "end": 43.32,
+      "probability": 0.998
+    },
+    {
+      "word": "did",
+      "start": 43.32,
+      "end": 43.64,
+      "probability": 1.0
+    },
+    {
+      "word": "is",
+      "start": 44.16,
+      "end": 44.38,
+      "probability": 0.985
+    },
+    {
+      "word": "not",
+      "start": 44.54,
+      "end": 44.84,
+      "probability": 0.998
+    },
+    {
+      "word": "building",
+      "start": 44.94,
+      "end": 45.32,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 45.46,
+      "end": 45.54,
+      "probability": 0.999
+    },
+    {
+      "word": "whole",
+      "start": 45.54,
+      "end": 45.68,
+      "probability": 0.999
+    },
+    {
+      "word": "thing",
+      "start": 45.68,
+      "end": 45.88,
+      "probability": 0.999
+    },
+    {
+      "word": "at",
+      "start": 45.88,
+      "end": 45.98,
+      "probability": 0.991
+    },
+    {
+      "word": "once.",
+      "start": 45.98,
+      "end": 46.38,
+      "probability": 0.998
+    },
+    {
+      "word": "A",
+      "start": 47.96,
+      "end": 48.02,
+      "probability": 0.935
+    },
+    {
+      "word": "client",
+      "start": 48.02,
+      "end": 48.36,
+      "probability": 1.0
+    },
+    {
+      "word": "came",
+      "start": 48.5,
+      "end": 48.72,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 48.72,
+      "end": 48.82,
+      "probability": 1.0
+    },
+    {
+      "word": "me",
+      "start": 48.82,
+      "end": 49.1,
+      "probability": 1.0
+    },
+    {
+      "word": "with",
+      "start": 49.54,
+      "end": 49.64,
+      "probability": 0.997
+    },
+    {
+      "word": "a",
+      "start": 49.64,
+      "end": 49.74,
+      "probability": 0.999
+    },
+    {
+      "word": "big",
+      "start": 49.74,
+      "end": 50.08,
+      "probability": 0.999
+    },
+    {
+      "word": "exciting",
+      "start": 50.08,
+      "end": 50.62,
+      "probability": 0.725
+    },
+    {
+      "word": "idea.",
+      "start": 50.62,
+      "end": 51.04,
+      "probability": 0.984
+    },
+    {
+      "word": "They",
+      "start": 51.34,
+      "end": 51.4,
+      "probability": 0.997
+    },
+    {
+      "word": "wanted",
+      "start": 51.4,
+      "end": 51.66,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 51.66,
+      "end": 51.82,
+      "probability": 1.0
+    },
+    {
+      "word": "use",
+      "start": 51.82,
+      "end": 52.1,
+      "probability": 0.998
+    },
+    {
+      "word": "AI",
+      "start": 52.34,
+      "end": 52.66,
+      "probability": 0.89
+    },
+    {
+      "word": "to",
+      "start": 52.66,
+      "end": 53.02,
+      "probability": 0.998
+    },
+    {
+      "word": "automate",
+      "start": 53.16,
+      "end": 53.5,
+      "probability": 1.0
+    },
+    {
+      "word": "their",
+      "start": 53.5,
+      "end": 53.68,
+      "probability": 0.998
+    },
+    {
+      "word": "entire",
+      "start": 53.68,
+      "end": 54.14,
+      "probability": 1.0
+    },
+    {
+      "word": "proposal",
+      "start": 54.14,
+      "end": 54.62,
+      "probability": 0.999
+    },
+    {
+      "word": "writing",
+      "start": 54.62,
+      "end": 54.8,
+      "probability": 0.992
+    },
+    {
+      "word": "workflow.",
+      "start": 54.8,
+      "end": 55.04,
+      "probability": 0.99
+    },
+    {
+      "word": "Proposals",
+      "start": 56.78,
+      "end": 57.3,
+      "probability": 0.947
+    },
+    {
+      "word": "are",
+      "start": 57.66,
+      "end": 57.74,
+      "probability": 0.999
+    },
+    {
+      "word": "how",
+      "start": 57.74,
+      "end": 57.82,
+      "probability": 0.999
+    },
+    {
+      "word": "they",
+      "start": 57.82,
+      "end": 58.04,
+      "probability": 1.0
+    },
+    {
+      "word": "sell",
+      "start": 58.04,
+      "end": 58.32,
+      "probability": 0.999
+    },
+    {
+      "word": "their",
+      "start": 58.32,
+      "end": 58.54,
+      "probability": 0.999
+    },
+    {
+      "word": "company",
+      "start": 58.54,
+      "end": 58.97,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 58.97,
+      "end": 59.1,
+      "probability": 1.0
+    },
+    {
+      "word": "a",
+      "start": 59.1,
+      "end": 59.2,
+      "probability": 0.989
+    },
+    {
+      "word": "client",
+      "start": 59.2,
+      "end": 59.67,
+      "probability": 0.999
+    },
+    {
+      "word": "as",
+      "start": 59.67,
+      "end": 59.88,
+      "probability": 0.976
+    },
+    {
+      "word": "the",
+      "start": 59.88,
+      "end": 60.04,
+      "probability": 0.996
+    },
+    {
+      "word": "best",
+      "start": 60.04,
+      "end": 60.3,
+      "probability": 0.999
+    },
+    {
+      "word": "fit",
+      "start": 60.3,
+      "end": 60.51,
+      "probability": 0.999
+    },
+    {
+      "word": "for",
+      "start": 60.51,
+      "end": 60.68,
+      "probability": 0.999
+    },
+    {
+      "word": "a",
+      "start": 60.68,
+      "end": 60.77,
+      "probability": 0.994
+    },
+    {
+      "word": "project.",
+      "start": 60.77,
+      "end": 61.18,
+      "probability": 0.766
+    },
+    {
+      "word": "And",
+      "start": 61.8,
+      "end": 61.88,
+      "probability": 0.995
+    },
+    {
+      "word": "a",
+      "start": 61.88,
+      "end": 61.96,
+      "probability": 0.998
+    },
+    {
+      "word": "big",
+      "start": 61.96,
+      "end": 62.16,
+      "probability": 0.999
+    },
+    {
+      "word": "part",
+      "start": 62.16,
+      "end": 62.46,
+      "probability": 0.993
+    },
+    {
+      "word": "of",
+      "start": 62.46,
+      "end": 62.56,
+      "probability": 1.0
+    },
+    {
+      "word": "that",
+      "start": 62.56,
+      "end": 62.87,
+      "probability": 1.0
+    },
+    {
+      "word": "is",
+      "start": 62.87,
+      "end": 63.1,
+      "probability": 0.998
+    },
+    {
+      "word": "digging",
+      "start": 63.1,
+      "end": 63.34,
+      "probability": 0.996
+    },
+    {
+      "word": "up",
+      "start": 63.34,
+      "end": 63.5,
+      "probability": 0.984
+    },
+    {
+      "word": "past",
+      "start": 63.64,
+      "end": 63.96,
+      "probability": 0.993
+    },
+    {
+      "word": "projects",
+      "start": 63.96,
+      "end": 64.52,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 64.52,
+      "end": 64.64,
+      "probability": 0.996
+    },
+    {
+      "word": "are",
+      "start": 64.64,
+      "end": 64.74,
+      "probability": 0.999
+    },
+    {
+      "word": "similar",
+      "start": 64.74,
+      "end": 65.14,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 65.14,
+      "end": 65.28,
+      "probability": 1.0
+    },
+    {
+      "word": "the",
+      "start": 65.28,
+      "end": 65.4,
+      "probability": 0.992
+    },
+    {
+      "word": "new",
+      "start": 65.4,
+      "end": 65.52,
+      "probability": 0.999
+    },
+    {
+      "word": "one.",
+      "start": 65.52,
+      "end": 65.72,
+      "probability": 0.972
+    },
+    {
+      "word": "But",
+      "start": 66.44,
+      "end": 66.58,
+      "probability": 0.991
+    },
+    {
+      "word": "similar",
+      "start": 66.58,
+      "end": 67.18,
+      "probability": 0.968
+    },
+    {
+      "word": "could",
+      "start": 67.36,
+      "end": 67.48,
+      "probability": 0.997
+    },
+    {
+      "word": "mean",
+      "start": 67.48,
+      "end": 67.61,
+      "probability": 0.997
+    },
+    {
+      "word": "almost",
+      "start": 67.61,
+      "end": 67.95,
+      "probability": 0.998
+    },
+    {
+      "word": "anything.",
+      "start": 67.95,
+      "end": 68.38,
+      "probability": 0.934
+    },
+    {
+      "word": "They",
+      "start": 68.72,
+      "end": 68.86,
+      "probability": 0.948
+    },
+    {
+      "word": "could",
+      "start": 68.86,
+      "end": 68.98,
+      "probability": 0.999
+    },
+    {
+      "word": "be",
+      "start": 68.98,
+      "end": 69.14,
+      "probability": 1.0
+    },
+    {
+      "word": "same",
+      "start": 69.14,
+      "end": 69.4,
+      "probability": 0.955
+    },
+    {
+      "word": "sector,",
+      "start": 69.58,
+      "end": 70.26,
+      "probability": 0.963
+    },
+    {
+      "word": "same",
+      "start": 70.26,
+      "end": 70.48,
+      "probability": 0.997
+    },
+    {
+      "word": "building",
+      "start": 70.64,
+      "end": 71.01,
+      "probability": 0.994
+    },
+    {
+      "word": "type,",
+      "start": 71.01,
+      "end": 71.42,
+      "probability": 0.986
+    },
+    {
+      "word": "similar",
+      "start": 71.6,
+      "end": 71.92,
+      "probability": 0.981
+    },
+    {
+      "word": "use",
+      "start": 71.92,
+      "end": 72.38,
+      "probability": 0.987
+    },
+    {
+      "word": "case.",
+      "start": 72.38,
+      "end": 72.82,
+      "probability": 0.698
+    },
+    {
+      "word": "And",
+      "start": 73.38,
+      "end": 73.6,
+      "probability": 0.989
+    },
+    {
+      "word": "it's",
+      "start": 73.92,
+      "end": 74.08,
+      "probability": 0.994
+    },
+    {
+      "word": "different",
+      "start": 74.08,
+      "end": 74.42,
+      "probability": 0.998
+    },
+    {
+      "word": "for",
+      "start": 74.42,
+      "end": 74.56,
+      "probability": 0.999
+    },
+    {
+      "word": "each",
+      "start": 74.56,
+      "end": 74.68,
+      "probability": 1.0
+    },
+    {
+      "word": "proposal.",
+      "start": 74.68,
+      "end": 75.32,
+      "probability": 0.984
+    },
+    {
+      "word": "So",
+      "start": 76.72,
+      "end": 76.9,
+      "probability": 0.725
+    },
+    {
+      "word": "it",
+      "start": 77.5,
+      "end": 77.68,
+      "probability": 0.616
+    },
+    {
+      "word": "was",
+      "start": 78.04,
+      "end": 78.22,
+      "probability": 0.998
+    },
+    {
+      "word": "genuinely",
+      "start": 78.22,
+      "end": 78.85,
+      "probability": 0.98
+    },
+    {
+      "word": "an",
+      "start": 78.85,
+      "end": 79.1,
+      "probability": 0.998
+    },
+    {
+      "word": "exciting",
+      "start": 79.1,
+      "end": 79.48,
+      "probability": 0.999
+    },
+    {
+      "word": "idea.",
+      "start": 79.48,
+      "end": 79.88,
+      "probability": 0.808
+    },
+    {
+      "word": "And",
+      "start": 80.44,
+      "end": 80.6,
+      "probability": 0.991
+    },
+    {
+      "word": "it",
+      "start": 80.6,
+      "end": 80.81,
+      "probability": 0.322
+    },
+    {
+      "word": "was",
+      "start": 80.81,
+      "end": 80.98,
+      "probability": 0.41
+    },
+    {
+      "word": "a",
+      "start": 80.98,
+      "end": 81.08,
+      "probability": 0.993
+    },
+    {
+      "word": "great",
+      "start": 81.08,
+      "end": 81.26,
+      "probability": 0.999
+    },
+    {
+      "word": "fit",
+      "start": 81.26,
+      "end": 81.46,
+      "probability": 0.998
+    },
+    {
+      "word": "for",
+      "start": 81.5,
+      "end": 81.64,
+      "probability": 0.995
+    },
+    {
+      "word": "AI.",
+      "start": 81.64,
+      "end": 82.14,
+      "probability": 0.922
+    },
+    {
+      "word": "The",
+      "start": 82.38,
+      "end": 82.48,
+      "probability": 0.994
+    },
+    {
+      "word": "workflow",
+      "start": 82.48,
+      "end": 82.94,
+      "probability": 0.992
+    },
+    {
+      "word": "was",
+      "start": 82.94,
+      "end": 83.08,
+      "probability": 1.0
+    },
+    {
+      "word": "relatively",
+      "start": 83.08,
+      "end": 83.54,
+      "probability": 0.999
+    },
+    {
+      "word": "self-contained",
+      "start": 83.54,
+      "end": 84.36,
+      "probability": 0.956
+    },
+    {
+      "word": "and",
+      "start": 84.62,
+      "end": 84.7,
+      "probability": 0.561
+    },
+    {
+      "word": "they",
+      "start": 84.7,
+      "end": 84.76,
+      "probability": 0.98
+    },
+    {
+      "word": "had",
+      "start": 84.76,
+      "end": 84.97,
+      "probability": 0.997
+    },
+    {
+      "word": "years",
+      "start": 84.97,
+      "end": 85.38,
+      "probability": 0.999
+    },
+    {
+      "word": "of",
+      "start": 85.38,
+      "end": 85.48,
+      "probability": 1.0
+    },
+    {
+      "word": "past",
+      "start": 85.48,
+      "end": 85.83,
+      "probability": 0.994
+    },
+    {
+      "word": "proposals",
+      "start": 85.83,
+      "end": 86.38,
+      "probability": 1.0
+    },
+    {
+      "word": "that",
+      "start": 86.82,
+      "end": 86.88,
+      "probability": 0.948
+    },
+    {
+      "word": "I",
+      "start": 86.88,
+      "end": 86.96,
+      "probability": 0.995
+    },
+    {
+      "word": "could",
+      "start": 86.96,
+      "end": 87.12,
+      "probability": 0.999
+    },
+    {
+      "word": "use",
+      "start": 87.12,
+      "end": 87.38,
+      "probability": 0.996
+    },
+    {
+      "word": "both",
+      "start": 87.38,
+      "end": 87.68,
+      "probability": 0.965
+    },
+    {
+      "word": "to",
+      "start": 87.86,
+      "end": 87.98,
+      "probability": 0.996
+    },
+    {
+      "word": "figure",
+      "start": 87.98,
+      "end": 88.14,
+      "probability": 0.999
+    },
+    {
+      "word": "out",
+      "start": 88.14,
+      "end": 88.28,
+      "probability": 0.954
+    },
+    {
+      "word": "how",
+      "start": 88.28,
+      "end": 88.48,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 88.48,
+      "end": 88.54,
+      "probability": 0.997
+    },
+    {
+      "word": "build",
+      "start": 88.54,
+      "end": 88.77,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 88.77,
+      "end": 88.86,
+      "probability": 0.996
+    },
+    {
+      "word": "system",
+      "start": 88.86,
+      "end": 89.36,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 89.54,
+      "end": 89.74,
+      "probability": 0.962
+    },
+    {
+      "word": "for",
+      "start": 89.74,
+      "end": 89.96,
+      "probability": 0.997
+    },
+    {
+      "word": "the",
+      "start": 89.96,
+      "end": 90.04,
+      "probability": 0.998
+    },
+    {
+      "word": "agent",
+      "start": 90.04,
+      "end": 90.33,
+      "probability": 0.993
+    },
+    {
+      "word": "to",
+      "start": 90.33,
+      "end": 90.44,
+      "probability": 0.998
+    },
+    {
+      "word": "reference",
+      "start": 90.44,
+      "end": 90.82,
+      "probability": 0.999
+    },
+    {
+      "word": "during",
+      "start": 91.64,
+      "end": 91.86,
+      "probability": 0.43
+    },
+    {
+      "word": "use.",
+      "start": 91.86,
+      "end": 92.22,
+      "probability": 0.99
+    },
+    {
+      "word": "The",
+      "start": 93.14,
+      "end": 93.27,
+      "probability": 0.939
+    },
+    {
+      "word": "tempting",
+      "start": 93.27,
+      "end": 93.62,
+      "probability": 0.91
+    },
+    {
+      "word": "move",
+      "start": 93.62,
+      "end": 93.98,
+      "probability": 1.0
+    },
+    {
+      "word": "was",
+      "start": 94.26,
+      "end": 94.42,
+      "probability": 0.999
+    },
+    {
+      "word": "just",
+      "start": 94.42,
+      "end": 94.64,
+      "probability": 0.993
+    },
+    {
+      "word": "to",
+      "start": 94.64,
+      "end": 94.76,
+      "probability": 0.999
+    },
+    {
+      "word": "start",
+      "start": 94.76,
+      "end": 94.92,
+      "probability": 0.999
+    },
+    {
+      "word": "building",
+      "start": 95.08,
+      "end": 95.36,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 95.36,
+      "end": 95.46,
+      "probability": 0.999
+    },
+    {
+      "word": "whole",
+      "start": 95.46,
+      "end": 95.72,
+      "probability": 0.999
+    },
+    {
+      "word": "thing.",
+      "start": 95.72,
+      "end": 95.98,
+      "probability": 0.836
+    },
+    {
+      "word": "But",
+      "start": 96.8,
+      "end": 96.98,
+      "probability": 0.987
+    },
+    {
+      "word": "I",
+      "start": 97.18,
+      "end": 97.26,
+      "probability": 0.992
+    },
+    {
+      "word": "knew",
+      "start": 97.26,
+      "end": 97.5,
+      "probability": 0.998
+    },
+    {
+      "word": "that",
+      "start": 97.5,
+      "end": 97.73,
+      "probability": 0.998
+    },
+    {
+      "word": "an",
+      "start": 97.73,
+      "end": 97.88,
+      "probability": 0.995
+    },
+    {
+      "word": "automated",
+      "start": 97.88,
+      "end": 98.22,
+      "probability": 0.999
+    },
+    {
+      "word": "proposal",
+      "start": 98.34,
+      "end": 98.76,
+      "probability": 0.999
+    },
+    {
+      "word": "writing",
+      "start": 98.76,
+      "end": 98.94,
+      "probability": 0.9
+    },
+    {
+      "word": "tool",
+      "start": 99.1,
+      "end": 99.38,
+      "probability": 0.996
+    },
+    {
+      "word": "would",
+      "start": 99.88,
+      "end": 100.0,
+      "probability": 0.999
+    },
+    {
+      "word": "require",
+      "start": 100.28,
+      "end": 100.68,
+      "probability": 0.996
+    },
+    {
+      "word": "a",
+      "start": 100.68,
+      "end": 100.8,
+      "probability": 0.999
+    },
+    {
+      "word": "lot",
+      "start": 100.8,
+      "end": 101.1,
+      "probability": 0.999
+    },
+    {
+      "word": "of",
+      "start": 101.1,
+      "end": 101.18,
+      "probability": 0.996
+    },
+    {
+      "word": "assumptions",
+      "start": 101.18,
+      "end": 101.58,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 102.32,
+      "end": 102.42,
+      "probability": 0.782
+    },
+    {
+      "word": "that",
+      "start": 102.7,
+      "end": 102.78,
+      "probability": 0.987
+    },
+    {
+      "word": "it",
+      "start": 102.78,
+      "end": 102.84,
+      "probability": 0.995
+    },
+    {
+      "word": "would",
+      "start": 102.84,
+      "end": 102.94,
+      "probability": 0.998
+    },
+    {
+      "word": "be",
+      "start": 102.94,
+      "end": 103.04,
+      "probability": 0.999
+    },
+    {
+      "word": "a",
+      "start": 103.04,
+      "end": 103.16,
+      "probability": 0.911
+    },
+    {
+      "word": "while",
+      "start": 103.16,
+      "end": 103.46,
+      "probability": 0.999
+    },
+    {
+      "word": "before",
+      "start": 103.46,
+      "end": 103.67,
+      "probability": 0.999
+    },
+    {
+      "word": "I",
+      "start": 103.67,
+      "end": 103.82,
+      "probability": 0.995
+    },
+    {
+      "word": "could",
+      "start": 103.82,
+      "end": 104.0,
+      "probability": 0.998
+    },
+    {
+      "word": "validate",
+      "start": 104.0,
+      "end": 104.5,
+      "probability": 1.0
+    },
+    {
+      "word": "those",
+      "start": 104.5,
+      "end": 104.72,
+      "probability": 0.997
+    },
+    {
+      "word": "assumptions",
+      "start": 104.72,
+      "end": 105.12,
+      "probability": 0.999
+    },
+    {
+      "word": "with",
+      "start": 105.28,
+      "end": 105.41,
+      "probability": 0.999
+    },
+    {
+      "word": "real",
+      "start": 105.41,
+      "end": 105.66,
+      "probability": 0.991
+    },
+    {
+      "word": "users.",
+      "start": 105.68,
+      "end": 106.24,
+      "probability": 0.991
+    },
+    {
+      "word": "So",
+      "start": 107.92,
+      "end": 108.08,
+      "probability": 0.966
+    },
+    {
+      "word": "instead",
+      "start": 108.48,
+      "end": 108.62,
+      "probability": 0.788
+    },
+    {
+      "word": "of",
+      "start": 108.76,
+      "end": 109.07,
+      "probability": 1.0
+    },
+    {
+      "word": "asking",
+      "start": 109.07,
+      "end": 109.48,
+      "probability": 0.999
+    },
+    {
+      "word": "how",
+      "start": 110.0,
+      "end": 110.2,
+      "probability": 0.68
+    },
+    {
+      "word": "do",
+      "start": 110.2,
+      "end": 110.28,
+      "probability": 0.998
+    },
+    {
+      "word": "I",
+      "start": 110.28,
+      "end": 110.46,
+      "probability": 0.998
+    },
+    {
+      "word": "build",
+      "start": 110.46,
+      "end": 110.68,
+      "probability": 0.999
+    },
+    {
+      "word": "this",
+      "start": 110.68,
+      "end": 110.86,
+      "probability": 1.0
+    },
+    {
+      "word": "whole",
+      "start": 110.86,
+      "end": 111.02,
+      "probability": 0.999
+    },
+    {
+      "word": "thing,",
+      "start": 111.02,
+      "end": 111.3,
+      "probability": 0.8
+    },
+    {
+      "word": "I",
+      "start": 111.78,
+      "end": 111.88,
+      "probability": 1.0
+    },
+    {
+      "word": "asked",
+      "start": 111.88,
+      "end": 112.24,
+      "probability": 0.999
+    },
+    {
+      "word": "what's",
+      "start": 112.62,
+      "end": 112.82,
+      "probability": 0.851
+    },
+    {
+      "word": "the",
+      "start": 112.82,
+      "end": 112.94,
+      "probability": 0.999
+    },
+    {
+      "word": "smallest",
+      "start": 112.94,
+      "end": 113.52,
+      "probability": 0.998
+    },
+    {
+      "word": "version",
+      "start": 113.52,
+      "end": 114.02,
+      "probability": 0.998
+    },
+    {
+      "word": "that's",
+      "start": 114.02,
+      "end": 114.24,
+      "probability": 0.994
+    },
+    {
+      "word": "actually",
+      "start": 114.24,
+      "end": 114.64,
+      "probability": 0.999
+    },
+    {
+      "word": "worth",
+      "start": 114.64,
+      "end": 114.94,
+      "probability": 0.999
+    },
+    {
+      "word": "shipping?",
+      "start": 114.94,
+      "end": 115.42,
+      "probability": 0.774
+    },
+    {
+      "word": "For",
+      "start": 116.66,
+      "end": 116.76,
+      "probability": 0.996
+    },
+    {
+      "word": "me,",
+      "start": 116.76,
+      "end": 117.28,
+      "probability": 0.86
+    },
+    {
+      "word": "that",
+      "start": 117.58,
+      "end": 117.72,
+      "probability": 0.999
+    },
+    {
+      "word": "meant",
+      "start": 117.72,
+      "end": 117.9,
+      "probability": 0.995
+    },
+    {
+      "word": "something",
+      "start": 117.9,
+      "end": 118.28,
+      "probability": 0.997
+    },
+    {
+      "word": "with",
+      "start": 118.28,
+      "end": 118.52,
+      "probability": 0.999
+    },
+    {
+      "word": "three",
+      "start": 118.52,
+      "end": 118.78,
+      "probability": 0.999
+    },
+    {
+      "word": "properties.",
+      "start": 118.78,
+      "end": 119.44,
+      "probability": 0.964
+    },
+    {
+      "word": "It",
+      "start": 120.04,
+      "end": 120.12,
+      "probability": 0.996
+    },
+    {
+      "word": "had",
+      "start": 120.12,
+      "end": 120.36,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 120.36,
+      "end": 120.52,
+      "probability": 1.0
+    },
+    {
+      "word": "be",
+      "start": 120.52,
+      "end": 120.7,
+      "probability": 1.0
+    },
+    {
+      "word": "small",
+      "start": 121.12,
+      "end": 121.38,
+      "probability": 0.998
+    },
+    {
+      "word": "enough",
+      "start": 121.38,
+      "end": 121.64,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 121.64,
+      "end": 121.78,
+      "probability": 1.0
+    },
+    {
+      "word": "build",
+      "start": 121.78,
+      "end": 121.98,
+      "probability": 0.997
+    },
+    {
+      "word": "quickly,",
+      "start": 121.98,
+      "end": 122.46,
+      "probability": 0.796
+    },
+    {
+      "word": "it",
+      "start": 123.2,
+      "end": 123.28,
+      "probability": 0.993
+    },
+    {
+      "word": "had",
+      "start": 123.28,
+      "end": 123.4,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 123.4,
+      "end": 123.5,
+      "probability": 1.0
+    },
+    {
+      "word": "solve",
+      "start": 123.5,
+      "end": 123.76,
+      "probability": 0.996
+    },
+    {
+      "word": "a",
+      "start": 123.76,
+      "end": 123.89,
+      "probability": 0.998
+    },
+    {
+      "word": "real",
+      "start": 123.89,
+      "end": 124.14,
+      "probability": 0.998
+    },
+    {
+      "word": "problem",
+      "start": 124.14,
+      "end": 124.59,
+      "probability": 0.999
+    },
+    {
+      "word": "on",
+      "start": 124.59,
+      "end": 124.72,
+      "probability": 0.999
+    },
+    {
+      "word": "its",
+      "start": 124.72,
+      "end": 124.92,
+      "probability": 0.994
+    },
+    {
+      "word": "own,",
+      "start": 124.92,
+      "end": 125.2,
+      "probability": 0.886
+    },
+    {
+      "word": "and",
+      "start": 125.88,
+      "end": 126.22,
+      "probability": 0.999
+    },
+    {
+      "word": "it",
+      "start": 126.32,
+      "end": 126.4,
+      "probability": 0.998
+    },
+    {
+      "word": "had",
+      "start": 126.4,
+      "end": 126.54,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 126.54,
+      "end": 126.66,
+      "probability": 0.998
+    },
+    {
+      "word": "move",
+      "start": 126.66,
+      "end": 126.9,
+      "probability": 0.998
+    },
+    {
+      "word": "us",
+      "start": 126.9,
+      "end": 127.06,
+      "probability": 0.998
+    },
+    {
+      "word": "towards",
+      "start": 127.06,
+      "end": 127.38,
+      "probability": 0.972
+    },
+    {
+      "word": "the",
+      "start": 127.38,
+      "end": 127.52,
+      "probability": 0.998
+    },
+    {
+      "word": "ultimate",
+      "start": 127.52,
+      "end": 127.94,
+      "probability": 1.0
+    },
+    {
+      "word": "goal",
+      "start": 128.06,
+      "end": 128.36,
+      "probability": 0.999
+    },
+    {
+      "word": "of",
+      "start": 128.36,
+      "end": 128.64,
+      "probability": 1.0
+    },
+    {
+      "word": "total",
+      "start": 128.82,
+      "end": 129.02,
+      "probability": 0.993
+    },
+    {
+      "word": "automation.",
+      "start": 129.02,
+      "end": 129.5,
+      "probability": 0.997
+    },
+    {
+      "word": "To",
+      "start": 131.32,
+      "end": 131.42,
+      "probability": 0.98
+    },
+    {
+      "word": "find",
+      "start": 131.42,
+      "end": 131.76,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 131.76,
+      "end": 132.01,
+      "probability": 0.999
+    },
+    {
+      "word": "version,",
+      "start": 132.01,
+      "end": 132.36,
+      "probability": 0.886
+    },
+    {
+      "word": "I",
+      "start": 132.82,
+      "end": 132.92,
+      "probability": 1.0
+    },
+    {
+      "word": "spent",
+      "start": 132.92,
+      "end": 133.24,
+      "probability": 0.997
+    },
+    {
+      "word": "time",
+      "start": 133.24,
+      "end": 133.6,
+      "probability": 0.998
+    },
+    {
+      "word": "with",
+      "start": 133.6,
+      "end": 133.7,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 133.74,
+      "end": 133.82,
+      "probability": 0.996
+    },
+    {
+      "word": "client",
+      "start": 133.82,
+      "end": 134.18,
+      "probability": 0.999
+    },
+    {
+      "word": "understanding",
+      "start": 134.34,
+      "end": 134.78,
+      "probability": 0.555
+    },
+    {
+      "word": "how",
+      "start": 134.9,
+      "end": 135.08,
+      "probability": 0.999
+    },
+    {
+      "word": "proposals",
+      "start": 135.08,
+      "end": 135.66,
+      "probability": 0.996
+    },
+    {
+      "word": "got",
+      "start": 135.66,
+      "end": 135.92,
+      "probability": 0.991
+    },
+    {
+      "word": "written",
+      "start": 135.92,
+      "end": 136.24,
+      "probability": 0.996
+    },
+    {
+      "word": "by",
+      "start": 136.24,
+      "end": 136.42,
+      "probability": 1.0
+    },
+    {
+      "word": "humans.",
+      "start": 136.42,
+      "end": 136.84,
+      "probability": 0.74
+    },
+    {
+      "word": "And",
+      "start": 137.7,
+      "end": 137.94,
+      "probability": 0.987
+    },
+    {
+      "word": "it",
+      "start": 138.1,
+      "end": 138.18,
+      "probability": 0.991
+    },
+    {
+      "word": "turned",
+      "start": 138.18,
+      "end": 138.44,
+      "probability": 0.998
+    },
+    {
+      "word": "out",
+      "start": 138.44,
+      "end": 138.62,
+      "probability": 0.998
+    },
+    {
+      "word": "they",
+      "start": 138.62,
+      "end": 138.76,
+      "probability": 0.939
+    },
+    {
+      "word": "weren't",
+      "start": 138.76,
+      "end": 138.92,
+      "probability": 0.988
+    },
+    {
+      "word": "just",
+      "start": 138.92,
+      "end": 139.08,
+      "probability": 0.998
+    },
+    {
+      "word": "filling",
+      "start": 139.08,
+      "end": 139.32,
+      "probability": 0.996
+    },
+    {
+      "word": "in",
+      "start": 139.32,
+      "end": 139.48,
+      "probability": 0.998
+    },
+    {
+      "word": "templates.",
+      "start": 139.48,
+      "end": 139.78,
+      "probability": 0.871
+    },
+    {
+      "word": "Each",
+      "start": 140.52,
+      "end": 140.72,
+      "probability": 0.999
+    },
+    {
+      "word": "request",
+      "start": 140.72,
+      "end": 141.26,
+      "probability": 1.0
+    },
+    {
+      "word": "for",
+      "start": 141.26,
+      "end": 141.44,
+      "probability": 0.999
+    },
+    {
+      "word": "proposals",
+      "start": 141.44,
+      "end": 141.98,
+      "probability": 0.999
+    },
+    {
+      "word": "had",
+      "start": 142.24,
+      "end": 142.56,
+      "probability": 0.997
+    },
+    {
+      "word": "specific",
+      "start": 142.94,
+      "end": 143.23,
+      "probability": 0.994
+    },
+    {
+      "word": "components",
+      "start": 143.23,
+      "end": 143.74,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 144.0,
+      "end": 144.15,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 144.15,
+      "end": 144.24,
+      "probability": 0.994
+    },
+    {
+      "word": "response",
+      "start": 144.24,
+      "end": 144.66,
+      "probability": 0.999
+    },
+    {
+      "word": "had",
+      "start": 144.66,
+      "end": 144.94,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 144.94,
+      "end": 145.08,
+      "probability": 1.0
+    },
+    {
+      "word": "address.",
+      "start": 145.08,
+      "end": 145.56,
+      "probability": 0.957
+    },
+    {
+      "word": "So",
+      "start": 146.36,
+      "end": 146.65,
+      "probability": 0.998
+    },
+    {
+      "word": "every",
+      "start": 146.65,
+      "end": 146.96,
+      "probability": 0.849
+    },
+    {
+      "word": "proposal",
+      "start": 146.96,
+      "end": 147.5,
+      "probability": 1.0
+    },
+    {
+      "word": "was",
+      "start": 147.5,
+      "end": 147.7,
+      "probability": 0.818
+    },
+    {
+      "word": "pretty",
+      "start": 147.88,
+      "end": 148.01,
+      "probability": 0.991
+    },
+    {
+      "word": "different.",
+      "start": 148.01,
+      "end": 148.3,
+      "probability": 0.987
+    },
+    {
+      "word": "But",
+      "start": 149.6,
+      "end": 149.78,
+      "probability": 0.997
+    },
+    {
+      "word": "one",
+      "start": 149.92,
+      "end": 150.14,
+      "probability": 0.989
+    },
+    {
+      "word": "thing",
+      "start": 150.14,
+      "end": 150.36,
+      "probability": 0.999
+    },
+    {
+      "word": "came",
+      "start": 150.36,
+      "end": 150.54,
+      "probability": 0.999
+    },
+    {
+      "word": "up",
+      "start": 150.54,
+      "end": 150.68,
+      "probability": 1.0
+    },
+    {
+      "word": "over",
+      "start": 150.68,
+      "end": 150.92,
+      "probability": 0.994
+    },
+    {
+      "word": "and",
+      "start": 150.92,
+      "end": 150.96,
+      "probability": 0.994
+    },
+    {
+      "word": "over",
+      "start": 150.96,
+      "end": 151.2,
+      "probability": 0.999
+    },
+    {
+      "word": "again.",
+      "start": 151.2,
+      "end": 151.54,
+      "probability": 0.892
+    },
+    {
+      "word": "Before",
+      "start": 152.14,
+      "end": 152.38,
+      "probability": 0.995
+    },
+    {
+      "word": "anyone",
+      "start": 152.38,
+      "end": 152.64,
+      "probability": 0.995
+    },
+    {
+      "word": "could",
+      "start": 152.64,
+      "end": 152.8,
+      "probability": 0.999
+    },
+    {
+      "word": "write",
+      "start": 152.8,
+      "end": 153.06,
+      "probability": 0.999
+    },
+    {
+      "word": "it,",
+      "start": 153.06,
+      "end": 153.24,
+      "probability": 0.931
+    },
+    {
+      "word": "they",
+      "start": 153.56,
+      "end": 153.68,
+      "probability": 0.998
+    },
+    {
+      "word": "had",
+      "start": 153.68,
+      "end": 153.84,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 153.84,
+      "end": 153.98,
+      "probability": 1.0
+    },
+    {
+      "word": "dig",
+      "start": 153.98,
+      "end": 154.12,
+      "probability": 0.996
+    },
+    {
+      "word": "through",
+      "start": 154.12,
+      "end": 154.4,
+      "probability": 0.998
+    },
+    {
+      "word": "some",
+      "start": 154.4,
+      "end": 154.6,
+      "probability": 0.998
+    },
+    {
+      "word": "past",
+      "start": 154.6,
+      "end": 154.94,
+      "probability": 0.992
+    },
+    {
+      "word": "work",
+      "start": 155.06,
+      "end": 155.38,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 155.52,
+      "end": 155.6,
+      "probability": 0.997
+    },
+    {
+      "word": "find",
+      "start": 155.6,
+      "end": 155.92,
+      "probability": 0.999
+    },
+    {
+      "word": "relevant",
+      "start": 155.92,
+      "end": 156.35,
+      "probability": 0.998
+    },
+    {
+      "word": "projects",
+      "start": 156.35,
+      "end": 156.93,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 156.93,
+      "end": 157.06,
+      "probability": 1.0
+    },
+    {
+      "word": "reference.",
+      "start": 157.06,
+      "end": 157.6,
+      "probability": 0.996
+    },
+    {
+      "word": "That",
+      "start": 158.56,
+      "end": 158.68,
+      "probability": 0.982
+    },
+    {
+      "word": "searching",
+      "start": 158.68,
+      "end": 159.1,
+      "probability": 0.896
+    },
+    {
+      "word": "and",
+      "start": 159.28,
+      "end": 159.46,
+      "probability": 0.997
+    },
+    {
+      "word": "extracting",
+      "start": 159.46,
+      "end": 160.04,
+      "probability": 0.99
+    },
+    {
+      "word": "was",
+      "start": 160.18,
+      "end": 160.42,
+      "probability": 0.997
+    },
+    {
+      "word": "a",
+      "start": 160.56,
+      "end": 160.7,
+      "probability": 0.986
+    },
+    {
+      "word": "lot",
+      "start": 160.7,
+      "end": 160.82,
+      "probability": 0.999
+    },
+    {
+      "word": "of",
+      "start": 160.82,
+      "end": 161.0,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 161.0,
+      "end": 161.1,
+      "probability": 0.958
+    },
+    {
+      "word": "time",
+      "start": 161.1,
+      "end": 161.32,
+      "probability": 1.0
+    },
+    {
+      "word": "it",
+      "start": 161.32,
+      "end": 161.42,
+      "probability": 0.986
+    },
+    {
+      "word": "took",
+      "start": 161.42,
+      "end": 161.64,
+      "probability": 0.995
+    },
+    {
+      "word": "to",
+      "start": 161.64,
+      "end": 161.74,
+      "probability": 0.998
+    },
+    {
+      "word": "write",
+      "start": 161.74,
+      "end": 161.88,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 161.88,
+      "end": 162.0,
+      "probability": 0.991
+    },
+    {
+      "word": "proposal.",
+      "start": 162.0,
+      "end": 162.46,
+      "probability": 0.982
+    },
+    {
+      "word": "So",
+      "start": 164.32,
+      "end": 164.62,
+      "probability": 0.992
+    },
+    {
+      "word": "that",
+      "start": 164.62,
+      "end": 164.76,
+      "probability": 0.921
+    },
+    {
+      "word": "was",
+      "start": 164.76,
+      "end": 164.98,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 164.98,
+      "end": 165.08,
+      "probability": 0.999
+    },
+    {
+      "word": "first",
+      "start": 165.08,
+      "end": 165.38,
+      "probability": 0.998
+    },
+    {
+      "word": "version.",
+      "start": 165.38,
+      "end": 165.82,
+      "probability": 0.959
+    },
+    {
+      "word": "Finding",
+      "start": 166.2,
+      "end": 166.52,
+      "probability": 0.956
+    },
+    {
+      "word": "references",
+      "start": 166.7,
+      "end": 167.22,
+      "probability": 0.995
+    },
+    {
+      "word": "was",
+      "start": 167.36,
+      "end": 167.52,
+      "probability": 0.998
+    },
+    {
+      "word": "a",
+      "start": 167.92,
+      "end": 168.1,
+      "probability": 0.69
+    },
+    {
+      "word": "slow,",
+      "start": 168.1,
+      "end": 168.4,
+      "probability": 0.815
+    },
+    {
+      "word": "painful",
+      "start": 168.4,
+      "end": 168.72,
+      "probability": 0.999
+    },
+    {
+      "word": "process,",
+      "start": 168.72,
+      "end": 169.38,
+      "probability": 0.744
+    },
+    {
+      "word": "so",
+      "start": 169.74,
+      "end": 169.98,
+      "probability": 0.997
+    },
+    {
+      "word": "that",
+      "start": 170.12,
+      "end": 170.24,
+      "probability": 0.99
+    },
+    {
+      "word": "made",
+      "start": 170.24,
+      "end": 170.44,
+      "probability": 0.979
+    },
+    {
+      "word": "search",
+      "start": 170.44,
+      "end": 170.94,
+      "probability": 0.885
+    },
+    {
+      "word": "valuable",
+      "start": 170.94,
+      "end": 171.45,
+      "probability": 0.998
+    },
+    {
+      "word": "on",
+      "start": 171.45,
+      "end": 171.56,
+      "probability": 0.984
+    },
+    {
+      "word": "its",
+      "start": 171.56,
+      "end": 171.78,
+      "probability": 0.99
+    },
+    {
+      "word": "own.",
+      "start": 171.78,
+      "end": 172.02,
+      "probability": 0.807
+    },
+    {
+      "word": "And",
+      "start": 173.04,
+      "end": 173.28,
+      "probability": 0.993
+    },
+    {
+      "word": "it",
+      "start": 173.28,
+      "end": 173.5,
+      "probability": 0.995
+    },
+    {
+      "word": "was",
+      "start": 173.5,
+      "end": 173.68,
+      "probability": 0.998
+    },
+    {
+      "word": "also",
+      "start": 173.68,
+      "end": 173.98,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 173.98,
+      "end": 174.08,
+      "probability": 0.997
+    },
+    {
+      "word": "foundation",
+      "start": 174.08,
+      "end": 174.66,
+      "probability": 0.998
+    },
+    {
+      "word": "that",
+      "start": 174.88,
+      "end": 175.04,
+      "probability": 0.996
+    },
+    {
+      "word": "full",
+      "start": 175.2,
+      "end": 175.34,
+      "probability": 0.937
+    },
+    {
+      "word": "automation",
+      "start": 175.34,
+      "end": 175.82,
+      "probability": 0.992
+    },
+    {
+      "word": "would",
+      "start": 175.96,
+      "end": 176.06,
+      "probability": 0.997
+    },
+    {
+      "word": "eventually",
+      "start": 176.06,
+      "end": 176.52,
+      "probability": 0.991
+    },
+    {
+      "word": "need.",
+      "start": 176.52,
+      "end": 176.9,
+      "probability": 0.985
+    },
+    {
+      "word": "So",
+      "start": 177.7,
+      "end": 177.98,
+      "probability": 0.996
+    },
+    {
+      "word": "we",
+      "start": 178.42,
+      "end": 178.52,
+      "probability": 0.832
+    },
+    {
+      "word": "agreed",
+      "start": 178.52,
+      "end": 178.96,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 179.52,
+      "end": 179.6,
+      "probability": 0.953
+    },
+    {
+      "word": "first",
+      "start": 179.6,
+      "end": 179.91,
+      "probability": 0.998
+    },
+    {
+      "word": "release",
+      "start": 179.91,
+      "end": 180.34,
+      "probability": 0.998
+    },
+    {
+      "word": "would",
+      "start": 180.6,
+      "end": 180.7,
+      "probability": 0.998
+    },
+    {
+      "word": "be",
+      "start": 180.7,
+      "end": 180.84,
+      "probability": 0.999
+    },
+    {
+      "word": "a",
+      "start": 180.84,
+      "end": 180.96,
+      "probability": 0.996
+    },
+    {
+      "word": "centralized",
+      "start": 180.96,
+      "end": 181.38,
+      "probability": 0.989
+    },
+    {
+      "word": "file",
+      "start": 181.38,
+      "end": 181.88,
+      "probability": 0.991
+    },
+    {
+      "word": "store",
+      "start": 181.88,
+      "end": 182.2,
+      "probability": 0.992
+    },
+    {
+      "word": "with",
+      "start": 182.72,
+      "end": 182.86,
+      "probability": 0.896
+    },
+    {
+      "word": "natural",
+      "start": 183.14,
+      "end": 183.46,
+      "probability": 0.983
+    },
+    {
+      "word": "language",
+      "start": 183.46,
+      "end": 183.78,
+      "probability": 0.973
+    },
+    {
+      "word": "search",
+      "start": 183.78,
+      "end": 184.28,
+      "probability": 0.998
+    },
+    {
+      "word": "and",
+      "start": 184.46,
+      "end": 184.7,
+      "probability": 0.965
+    },
+    {
+      "word": "a",
+      "start": 184.98,
+      "end": 185.06,
+      "probability": 0.986
+    },
+    {
+      "word": "basic",
+      "start": 185.06,
+      "end": 185.36,
+      "probability": 0.999
+    },
+    {
+      "word": "AI",
+      "start": 185.5,
+      "end": 185.58,
+      "probability": 0.719
+    },
+    {
+      "word": "agent",
+      "start": 185.58,
+      "end": 186.04,
+      "probability": 0.987
+    },
+    {
+      "word": "over",
+      "start": 186.04,
+      "end": 186.3,
+      "probability": 0.996
+    },
+    {
+      "word": "the",
+      "start": 186.3,
+      "end": 186.42,
+      "probability": 0.993
+    },
+    {
+      "word": "top",
+      "start": 186.42,
+      "end": 186.7,
+      "probability": 0.999
+    },
+    {
+      "word": "[UH]",
+      "start": 187.9,
+      "end": 188.13,
+      "probability": 0.946
+    },
+    {
+      "word": "that's",
+      "start": 188.13,
+      "end": 188.34,
+      "probability": 0.767
+    },
+    {
+      "word": "much",
+      "start": 188.34,
+      "end": 188.56,
+      "probability": 0.999
+    },
+    {
+      "word": "simpler",
+      "start": 188.56,
+      "end": 188.84,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 188.84,
+      "end": 188.96,
+      "probability": 1.0
+    },
+    {
+      "word": "build",
+      "start": 188.96,
+      "end": 189.34,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 189.74,
+      "end": 189.96,
+      "probability": 0.851
+    },
+    {
+      "word": "it",
+      "start": 190.2,
+      "end": 190.3,
+      "probability": 0.995
+    },
+    {
+      "word": "still",
+      "start": 190.3,
+      "end": 190.45,
+      "probability": 0.936
+    },
+    {
+      "word": "addressed",
+      "start": 190.45,
+      "end": 190.92,
+      "probability": 0.981
+    },
+    {
+      "word": "a",
+      "start": 190.92,
+      "end": 191.02,
+      "probability": 0.997
+    },
+    {
+      "word": "real",
+      "start": 191.02,
+      "end": 191.24,
+      "probability": 0.997
+    },
+    {
+      "word": "bottleneck",
+      "start": 191.24,
+      "end": 191.72,
+      "probability": 0.979
+    },
+    {
+      "word": "for",
+      "start": 191.72,
+      "end": 191.88,
+      "probability": 0.999
+    },
+    {
+      "word": "them.",
+      "start": 191.88,
+      "end": 192.1,
+      "probability": 0.982
+    },
+    {
+      "word": "It",
+      "start": 194.04,
+      "end": 194.12,
+      "probability": 0.988
+    },
+    {
+      "word": "turned",
+      "start": 194.36,
+      "end": 194.54,
+      "probability": 0.997
+    },
+    {
+      "word": "out",
+      "start": 194.54,
+      "end": 194.76,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 194.88,
+      "end": 194.94,
+      "probability": 0.999
+    },
+    {
+      "word": "be",
+      "start": 194.94,
+      "end": 195.1,
+      "probability": 0.999
+    },
+    {
+      "word": "a",
+      "start": 195.1,
+      "end": 195.24,
+      "probability": 0.998
+    },
+    {
+      "word": "great",
+      "start": 195.24,
+      "end": 195.5,
+      "probability": 0.999
+    },
+    {
+      "word": "asset.",
+      "start": 195.5,
+      "end": 195.94,
+      "probability": 0.915
+    },
+    {
+      "word": "It",
+      "start": 196.2,
+      "end": 196.28,
+      "probability": 0.995
+    },
+    {
+      "word": "saved",
+      "start": 196.28,
+      "end": 196.44,
+      "probability": 0.951
+    },
+    {
+      "word": "them",
+      "start": 196.56,
+      "end": 196.66,
+      "probability": 0.998
+    },
+    {
+      "word": "a",
+      "start": 196.66,
+      "end": 196.74,
+      "probability": 0.999
+    },
+    {
+      "word": "lot",
+      "start": 196.74,
+      "end": 196.86,
+      "probability": 0.99
+    },
+    {
+      "word": "of",
+      "start": 196.86,
+      "end": 197.0,
+      "probability": 0.997
+    },
+    {
+      "word": "time,",
+      "start": 197.0,
+      "end": 197.54,
+      "probability": 0.702
+    },
+    {
+      "word": "it",
+      "start": 197.54,
+      "end": 197.64,
+      "probability": 0.884
+    },
+    {
+      "word": "made",
+      "start": 197.64,
+      "end": 197.76,
+      "probability": 0.987
+    },
+    {
+      "word": "it",
+      "start": 197.76,
+      "end": 197.88,
+      "probability": 0.939
+    },
+    {
+      "word": "way",
+      "start": 198.2,
+      "end": 198.36,
+      "probability": 0.993
+    },
+    {
+      "word": "easier",
+      "start": 198.36,
+      "end": 198.8,
+      "probability": 1.0
+    },
+    {
+      "word": "to",
+      "start": 198.8,
+      "end": 198.96,
+      "probability": 1.0
+    },
+    {
+      "word": "find",
+      "start": 198.96,
+      "end": 199.32,
+      "probability": 0.999
+    },
+    {
+      "word": "past",
+      "start": 199.32,
+      "end": 199.75,
+      "probability": 0.988
+    },
+    {
+      "word": "projects",
+      "start": 199.75,
+      "end": 200.39,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 200.39,
+      "end": 200.52,
+      "probability": 0.525
+    },
+    {
+      "word": "it",
+      "start": 200.52,
+      "end": 200.58,
+      "probability": 0.997
+    },
+    {
+      "word": "meant",
+      "start": 200.58,
+      "end": 200.74,
+      "probability": 0.992
+    },
+    {
+      "word": "that",
+      "start": 200.74,
+      "end": 200.82,
+      "probability": 0.938
+    },
+    {
+      "word": "they",
+      "start": 200.82,
+      "end": 200.92,
+      "probability": 0.998
+    },
+    {
+      "word": "didn't",
+      "start": 200.92,
+      "end": 201.1,
+      "probability": 0.999
+    },
+    {
+      "word": "have",
+      "start": 201.22,
+      "end": 201.42,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 201.42,
+      "end": 201.78,
+      "probability": 0.999
+    },
+    {
+      "word": "go",
+      "start": 202.02,
+      "end": 202.14,
+      "probability": 0.995
+    },
+    {
+      "word": "to",
+      "start": 202.14,
+      "end": 202.22,
+      "probability": 0.996
+    },
+    {
+      "word": "senior",
+      "start": 202.22,
+      "end": 202.5,
+      "probability": 0.994
+    },
+    {
+      "word": "partners",
+      "start": 202.94,
+      "end": 203.36,
+      "probability": 0.998
+    },
+    {
+      "word": "to",
+      "start": 203.36,
+      "end": 203.54,
+      "probability": 0.999
+    },
+    {
+      "word": "find",
+      "start": 203.54,
+      "end": 203.82,
+      "probability": 0.999
+    },
+    {
+      "word": "[UM]",
+      "start": 204.32,
+      "end": 204.58,
+      "probability": 0.972
+    },
+    {
+      "word": "to",
+      "start": 205.94,
+      "end": 206.06,
+      "probability": 0.967
+    },
+    {
+      "word": "find",
+      "start": 206.06,
+      "end": 206.3,
+      "probability": 0.999
+    },
+    {
+      "word": "[UH]",
+      "start": 206.46,
+      "end": 206.88,
+      "probability": 0.998
+    },
+    {
+      "word": "documentation.",
+      "start": 207.12,
+      "end": 207.86,
+      "probability": 0.959
+    },
+    {
+      "word": "But",
+      "start": 209.54,
+      "end": 209.7,
+      "probability": 0.994
+    },
+    {
+      "word": "the",
+      "start": 209.94,
+      "end": 210.04,
+      "probability": 0.984
+    },
+    {
+      "word": "most",
+      "start": 210.04,
+      "end": 210.26,
+      "probability": 0.999
+    },
+    {
+      "word": "valuable",
+      "start": 210.26,
+      "end": 210.56,
+      "probability": 0.999
+    },
+    {
+      "word": "thing",
+      "start": 210.56,
+      "end": 210.84,
+      "probability": 0.998
+    },
+    {
+      "word": "for",
+      "start": 210.84,
+      "end": 210.98,
+      "probability": 0.994
+    },
+    {
+      "word": "me",
+      "start": 210.98,
+      "end": 211.16,
+      "probability": 1.0
+    },
+    {
+      "word": "wasn't",
+      "start": 211.62,
+      "end": 211.98,
+      "probability": 0.991
+    },
+    {
+      "word": "the",
+      "start": 212.12,
+      "end": 212.2,
+      "probability": 0.997
+    },
+    {
+      "word": "time",
+      "start": 212.2,
+      "end": 212.54,
+      "probability": 0.997
+    },
+    {
+      "word": "savings,",
+      "start": 212.54,
+      "end": 213.14,
+      "probability": 0.762
+    },
+    {
+      "word": "it",
+      "start": 213.54,
+      "end": 213.62,
+      "probability": 0.995
+    },
+    {
+      "word": "was",
+      "start": 213.62,
+      "end": 213.98,
+      "probability": 1.0
+    },
+    {
+      "word": "the",
+      "start": 214.18,
+      "end": 214.32,
+      "probability": 0.991
+    },
+    {
+      "word": "information",
+      "start": 214.32,
+      "end": 214.86,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 214.86,
+      "end": 214.98,
+      "probability": 0.994
+    },
+    {
+      "word": "I",
+      "start": 214.98,
+      "end": 215.08,
+      "probability": 0.997
+    },
+    {
+      "word": "gained.",
+      "start": 215.08,
+      "end": 215.44,
+      "probability": 0.992
+    },
+    {
+      "word": "Once",
+      "start": 216.28,
+      "end": 216.48,
+      "probability": 0.983
+    },
+    {
+      "word": "people",
+      "start": 216.48,
+      "end": 216.76,
+      "probability": 0.999
+    },
+    {
+      "word": "were",
+      "start": 216.76,
+      "end": 216.86,
+      "probability": 0.996
+    },
+    {
+      "word": "actually",
+      "start": 216.86,
+      "end": 217.2,
+      "probability": 0.997
+    },
+    {
+      "word": "using",
+      "start": 217.2,
+      "end": 217.5,
+      "probability": 1.0
+    },
+    {
+      "word": "the",
+      "start": 217.5,
+      "end": 217.67,
+      "probability": 0.981
+    },
+    {
+      "word": "system,",
+      "start": 217.67,
+      "end": 218.22,
+      "probability": 0.897
+    },
+    {
+      "word": "I",
+      "start": 218.42,
+      "end": 218.62,
+      "probability": 0.665
+    },
+    {
+      "word": "could",
+      "start": 218.62,
+      "end": 218.76,
+      "probability": 0.996
+    },
+    {
+      "word": "watch",
+      "start": 218.76,
+      "end": 219.1,
+      "probability": 0.999
+    },
+    {
+      "word": "how",
+      "start": 219.1,
+      "end": 219.2,
+      "probability": 0.998
+    },
+    {
+      "word": "they",
+      "start": 219.2,
+      "end": 219.3,
+      "probability": 0.999
+    },
+    {
+      "word": "used",
+      "start": 219.3,
+      "end": 219.65,
+      "probability": 0.997
+    },
+    {
+      "word": "it.",
+      "start": 219.65,
+      "end": 219.84,
+      "probability": 0.72
+    },
+    {
+      "word": "And",
+      "start": 220.64,
+      "end": 220.76,
+      "probability": 0.989
+    },
+    {
+      "word": "I",
+      "start": 221.02,
+      "end": 221.12,
+      "probability": 0.998
+    },
+    {
+      "word": "saw",
+      "start": 221.12,
+      "end": 221.58,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 221.58,
+      "end": 221.72,
+      "probability": 0.996
+    },
+    {
+      "word": "they",
+      "start": 221.72,
+      "end": 221.88,
+      "probability": 0.997
+    },
+    {
+      "word": "weren't",
+      "start": 221.88,
+      "end": 222.18,
+      "probability": 0.994
+    },
+    {
+      "word": "really",
+      "start": 222.42,
+      "end": 222.62,
+      "probability": 0.998
+    },
+    {
+      "word": "asking",
+      "start": 222.62,
+      "end": 223.02,
+      "probability": 0.999
+    },
+    {
+      "word": "about",
+      "start": 223.02,
+      "end": 223.32,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 223.44,
+      "end": 223.52,
+      "probability": 0.997
+    },
+    {
+      "word": "text",
+      "start": 223.52,
+      "end": 223.9,
+      "probability": 0.993
+    },
+    {
+      "word": "in",
+      "start": 223.9,
+      "end": 223.98,
+      "probability": 0.52
+    },
+    {
+      "word": "the",
+      "start": 223.98,
+      "end": 224.08,
+      "probability": 0.999
+    },
+    {
+      "word": "documents.",
+      "start": 224.08,
+      "end": 224.54,
+      "probability": 0.777
+    },
+    {
+      "word": "They",
+      "start": 225.1,
+      "end": 225.2,
+      "probability": 0.997
+    },
+    {
+      "word": "were",
+      "start": 225.2,
+      "end": 225.32,
+      "probability": 0.999
+    },
+    {
+      "word": "asking",
+      "start": 225.32,
+      "end": 225.7,
+      "probability": 0.999
+    },
+    {
+      "word": "about",
+      "start": 225.7,
+      "end": 225.96,
+      "probability": 0.999
+    },
+    {
+      "word": "the",
+      "start": 226.2,
+      "end": 226.3,
+      "probability": 0.998
+    },
+    {
+      "word": "projects",
+      "start": 226.3,
+      "end": 226.82,
+      "probability": 0.998
+    },
+    {
+      "word": "that",
+      "start": 226.82,
+      "end": 226.94,
+      "probability": 0.994
+    },
+    {
+      "word": "the",
+      "start": 226.94,
+      "end": 227.04,
+      "probability": 0.996
+    },
+    {
+      "word": "documents",
+      "start": 227.04,
+      "end": 227.42,
+      "probability": 0.997
+    },
+    {
+      "word": "were",
+      "start": 227.42,
+      "end": 227.52,
+      "probability": 0.998
+    },
+    {
+      "word": "part",
+      "start": 227.52,
+      "end": 227.74,
+      "probability": 0.968
+    },
+    {
+      "word": "of.",
+      "start": 227.74,
+      "end": 227.94,
+      "probability": 0.902
+    },
+    {
+      "word": "Questions",
+      "start": 229.02,
+      "end": 229.36,
+      "probability": 0.962
+    },
+    {
+      "word": "like",
+      "start": 229.36,
+      "end": 229.62,
+      "probability": 0.963
+    },
+    {
+      "word": "which",
+      "start": 229.62,
+      "end": 229.84,
+      "probability": 0.723
+    },
+    {
+      "word": "projects",
+      "start": 229.84,
+      "end": 230.3,
+      "probability": 0.998
+    },
+    {
+      "word": "involved",
+      "start": 230.3,
+      "end": 230.65,
+      "probability": 0.947
+    },
+    {
+      "word": "RCMP",
+      "start": 230.65,
+      "end": 231.08,
+      "probability": 0.836
+    },
+    {
+      "word": "facilities.",
+      "start": 231.08,
+      "end": 231.52,
+      "probability": 0.878
+    },
+    {
+      "word": "And",
+      "start": 233.1,
+      "end": 233.28,
+      "probability": 0.992
+    },
+    {
+      "word": "the",
+      "start": 233.4,
+      "end": 233.48,
+      "probability": 0.998
+    },
+    {
+      "word": "search",
+      "start": 233.48,
+      "end": 233.7,
+      "probability": 0.951
+    },
+    {
+      "word": "system",
+      "start": 233.7,
+      "end": 234.1,
+      "probability": 0.998
+    },
+    {
+      "word": "handled",
+      "start": 234.1,
+      "end": 234.47,
+      "probability": 0.993
+    },
+    {
+      "word": "these",
+      "start": 234.47,
+      "end": 234.78,
+      "probability": 0.995
+    },
+    {
+      "word": "pretty",
+      "start": 235.32,
+      "end": 235.44,
+      "probability": 0.978
+    },
+    {
+      "word": "badly",
+      "start": 235.44,
+      "end": 235.9,
+      "probability": 1.0
+    },
+    {
+      "word": "because",
+      "start": 236.54,
+      "end": 236.68,
+      "probability": 0.593
+    },
+    {
+      "word": "underneath",
+      "start": 236.68,
+      "end": 237.21,
+      "probability": 0.992
+    },
+    {
+      "word": "it",
+      "start": 237.21,
+      "end": 237.48,
+      "probability": 0.848
+    },
+    {
+      "word": "only",
+      "start": 237.56,
+      "end": 237.88,
+      "probability": 0.995
+    },
+    {
+      "word": "saw",
+      "start": 237.88,
+      "end": 238.18,
+      "probability": 0.997
+    },
+    {
+      "word": "t-",
+      "start": 238.18,
+      "end": 238.28,
+      "probability": 0.913
+    },
+    {
+      "word": "document",
+      "start": 238.88,
+      "end": 239.04,
+      "probability": 0.869
+    },
+    {
+      "word": "text.",
+      "start": 239.16,
+      "end": 240.06,
+      "probability": 0.678
+    },
+    {
+      "word": "It",
+      "start": 240.22,
+      "end": 240.32,
+      "probability": 0.996
+    },
+    {
+      "word": "didn't",
+      "start": 240.32,
+      "end": 240.54,
+      "probability": 1.0
+    },
+    {
+      "word": "see",
+      "start": 240.54,
+      "end": 240.76,
+      "probability": 0.999
+    },
+    {
+      "word": "projects.",
+      "start": 240.76,
+      "end": 241.18,
+      "probability": 0.955
+    },
+    {
+      "word": "And",
+      "start": 242.3,
+      "end": 242.38,
+      "probability": 0.985
+    },
+    {
+      "word": "that",
+      "start": 242.38,
+      "end": 242.54,
+      "probability": 0.999
+    },
+    {
+      "word": "told",
+      "start": 242.54,
+      "end": 242.8,
+      "probability": 1.0
+    },
+    {
+      "word": "me",
+      "start": 242.8,
+      "end": 242.98,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 242.98,
+      "end": 243.22,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 243.8,
+      "end": 243.9,
+      "probability": 0.987
+    },
+    {
+      "word": "real",
+      "start": 243.9,
+      "end": 244.2,
+      "probability": 0.998
+    },
+    {
+      "word": "problem",
+      "start": 244.2,
+      "end": 244.62,
+      "probability": 1.0
+    },
+    {
+      "word": "with",
+      "start": 245.0,
+      "end": 245.18,
+      "probability": 0.997
+    },
+    {
+      "word": "[UH]",
+      "start": 245.66,
+      "end": 245.86,
+      "probability": 0.999
+    },
+    {
+      "word": "proposal",
+      "start": 245.86,
+      "end": 246.24,
+      "probability": 0.986
+    },
+    {
+      "word": "automation",
+      "start": 246.24,
+      "end": 246.68,
+      "probability": 0.997
+    },
+    {
+      "word": "wasn't",
+      "start": 246.68,
+      "end": 247.12,
+      "probability": 0.993
+    },
+    {
+      "word": "just",
+      "start": 247.12,
+      "end": 247.36,
+      "probability": 0.999
+    },
+    {
+      "word": "retrieval,",
+      "start": 247.78,
+      "end": 248.28,
+      "probability": 0.826
+    },
+    {
+      "word": "it",
+      "start": 248.82,
+      "end": 248.9,
+      "probability": 0.996
+    },
+    {
+      "word": "was",
+      "start": 248.9,
+      "end": 249.28,
+      "probability": 1.0
+    },
+    {
+      "word": "teaching",
+      "start": 249.8,
+      "end": 250.06,
+      "probability": 0.996
+    },
+    {
+      "word": "the",
+      "start": 250.06,
+      "end": 250.18,
+      "probability": 0.995
+    },
+    {
+      "word": "system",
+      "start": 250.18,
+      "end": 250.52,
+      "probability": 0.999
+    },
+    {
+      "word": "how",
+      "start": 250.52,
+      "end": 250.64,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 250.64,
+      "end": 250.86,
+      "probability": 0.999
+    },
+    {
+      "word": "understand",
+      "start": 250.86,
+      "end": 251.3,
+      "probability": 0.998
+    },
+    {
+      "word": "projects",
+      "start": 251.3,
+      "end": 251.95,
+      "probability": 0.997
+    },
+    {
+      "word": "as",
+      "start": 251.95,
+      "end": 252.22,
+      "probability": 0.999
+    },
+    {
+      "word": "discrete",
+      "start": 252.38,
+      "end": 252.7,
+      "probability": 0.945
+    },
+    {
+      "word": "entities",
+      "start": 252.8,
+      "end": 253.18,
+      "probability": 0.998
+    },
+    {
+      "word": "with",
+      "start": 253.52,
+      "end": 253.66,
+      "probability": 0.729
+    },
+    {
+      "word": "history",
+      "start": 253.66,
+      "end": 254.14,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 254.24,
+      "end": 254.41,
+      "probability": 0.992
+    },
+    {
+      "word": "relationships",
+      "start": 254.41,
+      "end": 255.14,
+      "probability": 0.992
+    },
+    {
+      "word": "to",
+      "start": 255.14,
+      "end": 255.28,
+      "probability": 0.995
+    },
+    {
+      "word": "each",
+      "start": 255.28,
+      "end": 255.44,
+      "probability": 1.0
+    },
+    {
+      "word": "other.",
+      "start": 255.44,
+      "end": 255.68,
+      "probability": 0.996
+    },
+    {
+      "word": "And",
+      "start": 257.96,
+      "end": 258.14,
+      "probability": 0.984
+    },
+    {
+      "word": "I",
+      "start": 258.4,
+      "end": 258.48,
+      "probability": 0.997
+    },
+    {
+      "word": "only",
+      "start": 258.48,
+      "end": 258.74,
+      "probability": 0.998
+    },
+    {
+      "word": "learned",
+      "start": 258.74,
+      "end": 259.08,
+      "probability": 0.985
+    },
+    {
+      "word": "that",
+      "start": 259.08,
+      "end": 259.44,
+      "probability": 1.0
+    },
+    {
+      "word": "because",
+      "start": 259.76,
+      "end": 260.04,
+      "probability": 0.99
+    },
+    {
+      "word": "I",
+      "start": 260.04,
+      "end": 260.14,
+      "probability": 0.999
+    },
+    {
+      "word": "shipped",
+      "start": 260.14,
+      "end": 260.42,
+      "probability": 0.981
+    },
+    {
+      "word": "something",
+      "start": 260.42,
+      "end": 260.79,
+      "probability": 0.998
+    },
+    {
+      "word": "small",
+      "start": 260.79,
+      "end": 261.12,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 261.78,
+      "end": 261.9,
+      "probability": 0.966
+    },
+    {
+      "word": "put",
+      "start": 262.28,
+      "end": 262.38,
+      "probability": 0.998
+    },
+    {
+      "word": "it",
+      "start": 262.38,
+      "end": 262.46,
+      "probability": 0.992
+    },
+    {
+      "word": "in",
+      "start": 262.46,
+      "end": 262.56,
+      "probability": 0.999
+    },
+    {
+      "word": "front",
+      "start": 262.56,
+      "end": 262.74,
+      "probability": 0.999
+    },
+    {
+      "word": "of",
+      "start": 262.74,
+      "end": 262.88,
+      "probability": 1.0
+    },
+    {
+      "word": "real",
+      "start": 262.88,
+      "end": 262.94,
+      "probability": 0.994
+    },
+    {
+      "word": "users.",
+      "start": 262.94,
+      "end": 263.72,
+      "probability": 0.956
+    },
+    {
+      "word": "If",
+      "start": 264.68,
+      "end": 264.74,
+      "probability": 0.968
+    },
+    {
+      "word": "I",
+      "start": 264.74,
+      "end": 264.78,
+      "probability": 0.999
+    },
+    {
+      "word": "tried",
+      "start": 264.78,
+      "end": 265.0,
+      "probability": 0.631
+    },
+    {
+      "word": "to",
+      "start": 265.0,
+      "end": 265.32,
+      "probability": 1.0
+    },
+    {
+      "word": "build",
+      "start": 265.32,
+      "end": 265.48,
+      "probability": 0.999
+    },
+    {
+      "word": "full",
+      "start": 265.48,
+      "end": 265.78,
+      "probability": 0.996
+    },
+    {
+      "word": "automation",
+      "start": 265.78,
+      "end": 266.39,
+      "probability": 0.995
+    },
+    {
+      "word": "from",
+      "start": 266.39,
+      "end": 266.56,
+      "probability": 0.998
+    },
+    {
+      "word": "day",
+      "start": 266.56,
+      "end": 266.74,
+      "probability": 0.991
+    },
+    {
+      "word": "one,",
+      "start": 266.74,
+      "end": 267.16,
+      "probability": 0.879
+    },
+    {
+      "word": "I'd",
+      "start": 267.7,
+      "end": 267.8,
+      "probability": 0.992
+    },
+    {
+      "word": "have",
+      "start": 267.8,
+      "end": 267.88,
+      "probability": 0.988
+    },
+    {
+      "word": "built",
+      "start": 267.88,
+      "end": 268.08,
+      "probability": 0.992
+    },
+    {
+      "word": "the",
+      "start": 268.08,
+      "end": 268.18,
+      "probability": 0.974
+    },
+    {
+      "word": "whole",
+      "start": 268.18,
+      "end": 268.42,
+      "probability": 0.999
+    },
+    {
+      "word": "thing",
+      "start": 268.42,
+      "end": 268.84,
+      "probability": 0.998
+    },
+    {
+      "word": "on",
+      "start": 269.1,
+      "end": 269.28,
+      "probability": 0.991
+    },
+    {
+      "word": "the",
+      "start": 269.28,
+      "end": 269.36,
+      "probability": 0.997
+    },
+    {
+      "word": "assumption",
+      "start": 269.36,
+      "end": 269.74,
+      "probability": 1.0
+    },
+    {
+      "word": "that",
+      "start": 269.74,
+      "end": 269.9,
+      "probability": 0.988
+    },
+    {
+      "word": "this",
+      "start": 269.9,
+      "end": 270.02,
+      "probability": 0.989
+    },
+    {
+      "word": "was",
+      "start": 270.02,
+      "end": 270.16,
+      "probability": 0.994
+    },
+    {
+      "word": "just",
+      "start": 270.16,
+      "end": 270.36,
+      "probability": 0.997
+    },
+    {
+      "word": "a",
+      "start": 270.36,
+      "end": 270.44,
+      "probability": 0.998
+    },
+    {
+      "word": "retrieval",
+      "start": 270.8,
+      "end": 271.06,
+      "probability": 0.841
+    },
+    {
+      "word": "problem,",
+      "start": 271.06,
+      "end": 271.5,
+      "probability": 0.681
+    },
+    {
+      "word": "and",
+      "start": 272.12,
+      "end": 272.24,
+      "probability": 0.996
+    },
+    {
+      "word": "I",
+      "start": 272.4,
+      "end": 272.46,
+      "probability": 0.997
+    },
+    {
+      "word": "wouldn't",
+      "start": 272.46,
+      "end": 272.64,
+      "probability": 0.999
+    },
+    {
+      "word": "have",
+      "start": 272.64,
+      "end": 272.74,
+      "probability": 0.995
+    },
+    {
+      "word": "realized",
+      "start": 272.74,
+      "end": 273.32,
+      "probability": 0.997
+    },
+    {
+      "word": "that",
+      "start": 273.32,
+      "end": 273.54,
+      "probability": 0.999
+    },
+    {
+      "word": "mistake",
+      "start": 273.78,
+      "end": 274.14,
+      "probability": 0.999
+    },
+    {
+      "word": "until",
+      "start": 274.46,
+      "end": 274.88,
+      "probability": 0.993
+    },
+    {
+      "word": "after",
+      "start": 275.58,
+      "end": 275.94,
+      "probability": 0.969
+    },
+    {
+      "word": "that",
+      "start": 275.94,
+      "end": 276.12,
+      "probability": 0.998
+    },
+    {
+      "word": "incorrect",
+      "start": 276.12,
+      "end": 276.52,
+      "probability": 0.998
+    },
+    {
+      "word": "assumption",
+      "start": 276.52,
+      "end": 276.98,
+      "probability": 1.0
+    },
+    {
+      "word": "had",
+      "start": 277.12,
+      "end": 277.28,
+      "probability": 0.995
+    },
+    {
+      "word": "influenced",
+      "start": 277.28,
+      "end": 277.78,
+      "probability": 0.972
+    },
+    {
+      "word": "the",
+      "start": 277.78,
+      "end": 277.88,
+      "probability": 1.0
+    },
+    {
+      "word": "entire",
+      "start": 277.88,
+      "end": 278.24,
+      "probability": 1.0
+    },
+    {
+      "word": "project",
+      "start": 278.24,
+      "end": 278.65,
+      "probability": 0.997
+    },
+    {
+      "word": "architecture.",
+      "start": 278.65,
+      "end": 279.26,
+      "probability": 0.99
+    },
+    {
+      "word": "Shipping",
+      "start": 280.72,
+      "end": 281.04,
+      "probability": 0.964
+    },
+    {
+      "word": "the",
+      "start": 281.04,
+      "end": 281.12,
+      "probability": 0.998
+    },
+    {
+      "word": "first",
+      "start": 281.12,
+      "end": 281.51,
+      "probability": 0.996
+    },
+    {
+      "word": "version",
+      "start": 281.51,
+      "end": 281.97,
+      "probability": 0.996
+    },
+    {
+      "word": "didn't",
+      "start": 281.97,
+      "end": 282.27,
+      "probability": 0.998
+    },
+    {
+      "word": "just",
+      "start": 282.27,
+      "end": 282.48,
+      "probability": 0.998
+    },
+    {
+      "word": "deliver",
+      "start": 282.48,
+      "end": 282.76,
+      "probability": 0.999
+    },
+    {
+      "word": "value",
+      "start": 282.76,
+      "end": 283.2,
+      "probability": 0.973
+    },
+    {
+      "word": "sooner,",
+      "start": 283.2,
+      "end": 283.7,
+      "probability": 0.758
+    },
+    {
+      "word": "it",
+      "start": 283.84,
+      "end": 283.94,
+      "probability": 0.973
+    },
+    {
+      "word": "let",
+      "start": 284.12,
+      "end": 284.26,
+      "probability": 0.965
+    },
+    {
+      "word": "me",
+      "start": 284.26,
+      "end": 284.36,
+      "probability": 1.0
+    },
+    {
+      "word": "test",
+      "start": 284.36,
+      "end": 284.66,
+      "probability": 0.999
+    },
+    {
+      "word": "my",
+      "start": 284.66,
+      "end": 284.86,
+      "probability": 0.999
+    },
+    {
+      "word": "assumptions",
+      "start": 284.86,
+      "end": 285.34,
+      "probability": 0.999
+    },
+    {
+      "word": "about",
+      "start": 285.34,
+      "end": 285.55,
+      "probability": 0.993
+    },
+    {
+      "word": "the",
+      "start": 285.55,
+      "end": 285.66,
+      "probability": 0.999
+    },
+    {
+      "word": "problem.",
+      "start": 285.66,
+      "end": 286.1,
+      "probability": 0.994
+    },
+    {
+      "word": "So",
+      "start": 287.7,
+      "end": 287.96,
+      "probability": 0.991
+    },
+    {
+      "word": "the",
+      "start": 288.22,
+      "end": 288.3,
+      "probability": 0.789
+    },
+    {
+      "word": "point",
+      "start": 288.3,
+      "end": 288.54,
+      "probability": 0.999
+    },
+    {
+      "word": "isn't",
+      "start": 288.54,
+      "end": 288.76,
+      "probability": 0.998
+    },
+    {
+      "word": "just",
+      "start": 288.76,
+      "end": 289.1,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 289.1,
+      "end": 289.2,
+      "probability": 0.999
+    },
+    {
+      "word": "I",
+      "start": 289.2,
+      "end": 289.28,
+      "probability": 0.998
+    },
+    {
+      "word": "made",
+      "start": 289.28,
+      "end": 289.54,
+      "probability": 0.997
+    },
+    {
+      "word": "the",
+      "start": 289.74,
+      "end": 289.77,
+      "probability": 0.987
+    },
+    {
+      "word": "project",
+      "start": 289.77,
+      "end": 290.21,
+      "probability": 0.595
+    },
+    {
+      "word": "less",
+      "start": 290.21,
+      "end": 290.5,
+      "probability": 0.998
+    },
+    {
+      "word": "ambitious",
+      "start": 290.5,
+      "end": 291.02,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 291.02,
+      "end": 291.16,
+      "probability": 0.998
+    },
+    {
+      "word": "ship",
+      "start": 291.16,
+      "end": 291.39,
+      "probability": 0.996
+    },
+    {
+      "word": "faster.",
+      "start": 291.39,
+      "end": 291.98,
+      "probability": 0.73
+    },
+    {
+      "word": "It's",
+      "start": 292.52,
+      "end": 292.66,
+      "probability": 0.996
+    },
+    {
+      "word": "that",
+      "start": 292.66,
+      "end": 292.88,
+      "probability": 0.998
+    },
+    {
+      "word": "finding",
+      "start": 293.28,
+      "end": 293.58,
+      "probability": 0.988
+    },
+    {
+      "word": "the",
+      "start": 293.58,
+      "end": 293.7,
+      "probability": 0.998
+    },
+    {
+      "word": "right",
+      "start": 293.7,
+      "end": 293.9,
+      "probability": 0.989
+    },
+    {
+      "word": "first",
+      "start": 293.9,
+      "end": 294.32,
+      "probability": 0.994
+    },
+    {
+      "word": "version",
+      "start": 294.32,
+      "end": 294.68,
+      "probability": 0.997
+    },
+    {
+      "word": "also",
+      "start": 295.36,
+      "end": 295.74,
+      "probability": 0.988
+    },
+    {
+      "word": "showed",
+      "start": 296.08,
+      "end": 296.38,
+      "probability": 0.999
+    },
+    {
+      "word": "me",
+      "start": 296.38,
+      "end": 296.62,
+      "probability": 0.999
+    },
+    {
+      "word": "what",
+      "start": 296.62,
+      "end": 296.8,
+      "probability": 0.999
+    },
+    {
+      "word": "I",
+      "start": 296.8,
+      "end": 296.88,
+      "probability": 0.998
+    },
+    {
+      "word": "misunderstood",
+      "start": 296.88,
+      "end": 297.52,
+      "probability": 0.996
+    },
+    {
+      "word": "about",
+      "start": 297.52,
+      "end": 297.72,
+      "probability": 0.998
+    },
+    {
+      "word": "the",
+      "start": 297.72,
+      "end": 297.84,
+      "probability": 0.999
+    },
+    {
+      "word": "problem",
+      "start": 297.84,
+      "end": 298.24,
+      "probability": 0.999
+    },
+    {
+      "word": "and",
+      "start": 299.18,
+      "end": 299.34,
+      "probability": 0.791
+    },
+    {
+      "word": "[UM]",
+      "start": 300.0,
+      "end": 300.2,
+      "probability": 0.975
+    },
+    {
+      "word": "what",
+      "start": 301.2,
+      "end": 301.36,
+      "probability": 0.858
+    },
+    {
+      "word": "I",
+      "start": 301.36,
+      "end": 301.44,
+      "probability": 0.999
+    },
+    {
+      "word": "had",
+      "start": 301.44,
+      "end": 301.58,
+      "probability": 0.979
+    },
+    {
+      "word": "missed.",
+      "start": 301.58,
+      "end": 302.02,
+      "probability": 0.996
+    },
+    {
+      "word": "So",
+      "start": 302.96,
+      "end": 303.32,
+      "probability": 0.994
+    },
+    {
+      "word": "next",
+      "start": 304.04,
+      "end": 304.3,
+      "probability": 0.916
+    },
+    {
+      "word": "time",
+      "start": 304.3,
+      "end": 304.5,
+      "probability": 0.999
+    },
+    {
+      "word": "you're",
+      "start": 304.5,
+      "end": 304.62,
+      "probability": 0.994
+    },
+    {
+      "word": "staring",
+      "start": 304.62,
+      "end": 304.98,
+      "probability": 0.989
+    },
+    {
+      "word": "down",
+      "start": 304.98,
+      "end": 305.33,
+      "probability": 0.999
+    },
+    {
+      "word": "an",
+      "start": 305.33,
+      "end": 305.46,
+      "probability": 0.956
+    },
+    {
+      "word": "ambitious",
+      "start": 305.46,
+      "end": 305.91,
+      "probability": 0.999
+    },
+    {
+      "word": "build,",
+      "start": 305.91,
+      "end": 306.32,
+      "probability": 0.831
+    },
+    {
+      "word": "it's",
+      "start": 306.8,
+      "end": 307.0,
+      "probability": 0.998
+    },
+    {
+      "word": "worth",
+      "start": 307.2,
+      "end": 307.34,
+      "probability": 0.999
+    },
+    {
+      "word": "asking",
+      "start": 307.34,
+      "end": 307.88,
+      "probability": 0.999
+    },
+    {
+      "word": "what's",
+      "start": 308.2,
+      "end": 308.42,
+      "probability": 0.888
+    },
+    {
+      "word": "the",
+      "start": 308.42,
+      "end": 308.54,
+      "probability": 0.999
+    },
+    {
+      "word": "smallest",
+      "start": 308.54,
+      "end": 309.07,
+      "probability": 0.998
+    },
+    {
+      "word": "version",
+      "start": 309.07,
+      "end": 309.42,
+      "probability": 0.997
+    },
+    {
+      "word": "of",
+      "start": 309.42,
+      "end": 309.52,
+      "probability": 0.999
+    },
+    {
+      "word": "this",
+      "start": 309.52,
+      "end": 309.78,
+      "probability": 0.999
+    },
+    {
+      "word": "that",
+      "start": 309.78,
+      "end": 310.02,
+      "probability": 0.992
+    },
+    {
+      "word": "would",
+      "start": 310.02,
+      "end": 310.12,
+      "probability": 0.994
+    },
+    {
+      "word": "actually",
+      "start": 310.12,
+      "end": 310.52,
+      "probability": 0.999
+    },
+    {
+      "word": "help?",
+      "start": 310.52,
+      "end": 310.84,
+      "probability": 0.72
+    },
+    {
+      "word": "Because",
+      "start": 311.82,
+      "end": 312.0,
+      "probability": 0.995
+    },
+    {
+      "word": "it's",
+      "start": 312.0,
+      "end": 312.34,
+      "probability": 0.998
+    },
+    {
+      "word": "way",
+      "start": 312.72,
+      "end": 312.86,
+      "probability": 0.993
+    },
+    {
+      "word": "better",
+      "start": 312.86,
+      "end": 313.12,
+      "probability": 0.999
+    },
+    {
+      "word": "to",
+      "start": 313.12,
+      "end": 313.28,
+      "probability": 0.999
+    },
+    {
+      "word": "find",
+      "start": 313.28,
+      "end": 313.44,
+      "probability": 0.999
+    },
+    {
+      "word": "out",
+      "start": 313.44,
+      "end": 313.82,
+      "probability": 0.995
+    },
+    {
+      "word": "what",
+      "start": 313.82,
+      "end": 314.0,
+      "probability": 0.999
+    },
+    {
+      "word": "you",
+      "start": 314.0,
+      "end": 314.12,
+      "probability": 0.999
+    },
+    {
+      "word": "got",
+      "start": 314.12,
+      "end": 314.3,
+      "probability": 0.996
+    },
+    {
+      "word": "wrong",
+      "start": 314.3,
+      "end": 314.68,
+      "probability": 0.999
+    },
+    {
+      "word": "whilst",
+      "start": 314.94,
+      "end": 315.2,
+      "probability": 0.964
+    },
+    {
+      "word": "being",
+      "start": 315.2,
+      "end": 315.72,
+      "probability": 0.866
+    },
+    {
+      "word": "wrong",
+      "start": 315.72,
+      "end": 316.04,
+      "probability": 0.999
+    },
+    {
+      "word": "is",
+      "start": 316.04,
+      "end": 316.26,
+      "probability": 0.895
+    },
+    {
+      "word": "still",
+      "start": 316.26,
+      "end": 316.48,
+      "probability": 1.0
+    },
+    {
+      "word": "cheap.",
+      "start": 316.48,
+      "end": 316.94,
+      "probability": 0.995
+    },
+    {
+      "word": "Thanks",
+      "start": 318.24,
+      "end": 318.4,
+      "probability": 0.873
+    },
+    {
+      "word": "for",
+      "start": 318.4,
+      "end": 318.5,
+      "probability": 0.998
+    },
+    {
+      "word": "watching.",
+      "start": 318.5,
+      "end": 318.86,
+      "probability": 0.895
+    }
+  ],
+  "processing_time_seconds": 81.724,
+  "unmeasured": []
+}
