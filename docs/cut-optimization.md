@@ -5,14 +5,15 @@ How the tools find and score the least distracting join between two pieces of me
 **Most of this doc describes later work.** It is written down so the ideas are not lost, not so they are all built. Milestone 1 uses only:
 
 - removal within a single recording
-- audio analysis based on signal level
+- audio analysis based on signal level, which is what ranks a cut
+- a whole-frame picture measurement reported beside that rank
 - hard cuts, with audio and video cut at the same frame-aligned points
 
 Each section says whether it applies now or later. The request sketch further down includes fields for later work. The shape Milestone 1 actually writes is in [Milestone 1 request and response](#milestone-1-request-and-response).
 
 ## Milestone 1 request and response
 
-`evaluate` and `optimize` are audio-only. They cut on video frame boundaries and rank those boundaries by signal level. The caller passes windows and constraints. The tool does not choose them.
+`evaluate` and `optimize` cut on video frame boundaries and rank those boundaries by signal level. When the file has video, they also report how different the two frames at the join are. That picture number does not change the order. The caller passes windows and constraints. The tool does not choose them.
 
 ```json
 {
@@ -34,12 +35,13 @@ What was decided while writing the tools:
 - **One file.** `source_b` may repeat `source`. A different file is an error. Split edits and audio crossfades are errors, not silent no-ops.
 - **Frame grid.** Frame `f` starts at `f / 24` seconds and at sample `(f * 44100 + 12) // 24` (the nearest sample, with a half-sample rounded up). A file with no video still uses this 24 fps grid, and the result says so.
 - **Edge level.** The level of a cut is the RMS of the 10 ms of audio immediately before the outgoing frame and immediately after the incoming frame. This is the same hop `inspect` uses. A missing edge, because the cut is at the very start or end of the file, is left unmeasured. Digital silence is reported as silence.
-- **Rank.** Quieter louder-edge first. A smaller step between the two edges breaks a tie, then the earlier frame. The best feasible cut is always included. Further cuts are kept only when they are at least 3 frames away from one already returned, so one quiet stretch does not fill the list.
-- **Score.** `scores.audio` maps the louder edge from 0 at the file's 10th percentile level to 1 at its 90th. Lower is quieter. `recording_levels` repeats those anchors. The score is uncalibrated. Visual and motion components are listed under `unmeasured` and are not numbers.
+- **Rank.** Quieter louder-edge first. A smaller step between the two edges breaks a tie, then the earlier frame. The picture is not a tie-break. The best feasible cut is always included. Further cuts are kept only when they are at least 3 frames away from one already returned, so one quiet stretch does not fill the list.
+- **Score.** `scores.audio` maps the louder edge from 0 at the file's 10th percentile level to 1 at its 90th. Lower is quieter. `recording_levels` repeats those anchors. The score is uncalibrated. There is no combined score.
+- **Picture.** Whole frame only, no face crop. The outgoing picture is the last frame that stays, frame `outgoing_frame - 1`. The incoming picture is the first frame that stays, `incoming_frame`. A cut at frame 0 has no outgoing picture and the visual numbers are left unmeasured. Both frames are scaled to 160×90, one twelfth of 1920×1080, with bilinear filtering, in one ffmpeg decode from the start of the file through the later frame. `measurements.mean_abs_diff` is the mean absolute RGB difference on a 0–255 scale. `measurements.ssim` is SSIM of the Rec. 709 luma, with the standard 11×11 Gaussian window (σ = 1.5). `scores.visual` is `1 - ssim`. Lower is more alike, and it is uncalibrated. Motion stays under `unmeasured`.
 - **Warning.** A candidate whose louder edge is above the file's quiet level (halfway between the 10th and 90th percentiles, the same level `inspect` uses) carries a warning. The candidate is still returned.
 - **No feasible cut.** The result has `best: null` and an `infeasible` reason. That happens when the windows, the required removal, and the protected ranges have no cut in common, or the range is outside the file. It does not happen because the cut is loud.
 
-`scoring_version` is `audio-level-1`. The seconds in the result are rounded; `outgoing_frame`, `incoming_frame`, `outgoing_sample`, and `incoming_sample` are the exact positions.
+`scoring_version` is `audio-level-1` when no frames were read, and `audio-level-1+frame-1` when the picture numbers are present. The seconds in the result are rounded; `outgoing_frame`, `incoming_frame`, `outgoing_sample`, and `incoming_sample` are the exact positions. `outgoing_picture_frame` and `incoming_picture_frame` are the two frames that were compared.
 
 ## The core idea
 
@@ -165,11 +167,11 @@ Keep the source audio sample rate and its mapping to time explicit throughout.
 
 ## Video analysis
 
-*Later. None of this is in Milestone 1.*
+*The whole-frame part of the fast baseline is what the tools measure now. The rest is later.*
 
 Use metrics of increasing cost, not a single full-frame pixel difference:
 
-1. **Fast baseline.** Mean absolute difference and SSIM on downscaled frames either side of the join. Also measure the face region on its own when a face is detected.
+1. **Fast baseline.** Mean absolute difference and SSIM on downscaled frames either side of the join. This is the pass that is built: the whole frame at 160×90, as described in [Milestone 1 request and response](#milestone-1-request-and-response). It does not change the audio rank. The face region is not measured in this pass. Add it only if these whole-frame numbers turn out too weak to tell cuts apart.
 2. **Face-aware features.** Use MediaPipe Face Landmarker, or an equivalent, to compare head pose, face position and scale, mouth openness, and facial landmarks. These measure pose and expression. They are not identity recognition.
 3. **Motion continuity** (thorough mode). Compare short trajectories before and after the join. A head turn that continues naturally can be less distracting than an abrupt reversal, even when the single-frame difference is the same. Landmark trajectories or OpenCV optical flow are candidates.
 
@@ -205,7 +207,7 @@ This is also the answer if frame-aligned cuts turn out too coarse for the audio.
 
 ## Scoring
 
-*Milestone 1 reports raw audio measurements and a simple audio score. The combined score comes later.*
+*Milestone 1 reports raw audio measurements and a simple audio score, and raw whole-frame measurements when the file has video. The picture does not change the rank. The combined score comes later.*
 
 Scores rank feasible candidates. They do not decide whether to cut. Hard constraints (valid media ranges, protected material) are enforced separately from scoring.
 

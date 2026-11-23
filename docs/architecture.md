@@ -40,9 +40,9 @@ Command names are illustrative.
 | Tool | Purpose | When |
 | --- | --- | --- |
 | `transcribe` | Word-level transcript with timestamps, keeping filler words and other disfluencies | Milestone 1 |
-| `evaluate` | Score one specific cut exactly | Milestone 1, audio only. Built. |
-| `optimize` | Search the permitted windows and return ranked candidate cuts | Milestone 1, audio only. Built. The agent still chooses whether to cut. |
-| `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). Later, a contact sheet of the frames before and after a join. | Milestone 1 for audio, frames later |
+| `evaluate` | Score one specific cut exactly. Reports the whole-frame picture difference beside the audio score. | Milestone 1. Built. Audio ranks. |
+| `optimize` | Search the permitted windows and return ranked candidate cuts. The picture difference is reported and does not change the order. | Milestone 1. Built. The agent still chooses whether to cut. |
+| `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). A contact sheet of the frames before and after a join is still to do. | Milestone 1 for audio. |
 | `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points, including any fades. Ideally shows the original and the edited version for comparison. | Milestone 1 |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
 
@@ -199,6 +199,5 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 | --- | --- | --- |
 | Whether audio cut points can sit between video frames | No. Milestone 1 cuts audio and video on the same frame-aligned points. `evaluate` rejects a time that is not a frame boundary. | If steps of one frame (42 ms) prove too coarse for clean audio |
 | Audio fades at the join | None. Milestone 1 returns a hard cut. | When clicks are audible in previews |
-| Score weights and normalization | The Milestone 1 audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Visual weights, and any calibration against human judgments, are still open. | When there are enough real cuts to compare against |
+| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. The picture is reported as raw mean absolute difference and SSIM, with `scores.visual` = 1 − SSIM, and is not weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
 | Variable frame rate and other formats | Assume the sample format, verify it, fail clearly | When a source that differs turns up |
-| Video metrics | Downscaled frame difference and SSIM first, then face landmarks | After Milestone 1 |

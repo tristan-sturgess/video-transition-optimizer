@@ -61,7 +61,9 @@ Both read a JSON request and write a JSON result outside `samples/`. The request
 
 `optimize` searches two windows for a cut that removes a required range and does not cut into protected speech. `evaluate` scores the one cut the request names. Audio and video use the same cut, and it has to fall on a frame boundary (1/24 s). A time between frames is an error; the message gives the nearest frame.
 
-The search ranks cuts by the RMS level of the 10 ms just before the outgoing cut and the 10 ms just after the incoming cut. The rank uses the louder of those two edges, which is the sound the join still touches. A cut through silence ranks first. Cuts at least three frames apart are returned, up to `top_k` (default 5), so a long silence does not come back as the same cut repeated. The audio score maps that louder edge between the file's 10th and 90th percentile levels, from 0 toward quiet to 1 toward loud. It is labeled uncalibrated. Visual and motion scores are not measured, and the result says so.
+The search ranks cuts by the RMS level of the 10 ms just before the outgoing cut and the 10 ms just after the incoming cut. The rank uses the louder of those two edges, which is the sound the join still touches. A cut through silence ranks first. Cuts at least three frames apart are returned, up to `top_k` (default 5), so a long silence does not come back as the same cut repeated. The audio score maps that louder edge between the file's 10th and 90th percentile levels, from 0 toward quiet to 1 toward loud. It is labeled uncalibrated.
+
+When the source has video, each returned cut also reports the whole frame on either side of the join, scaled to 160×90: the mean absolute RGB difference, SSIM of the luma, and `scores.visual` as 1 minus that SSIM. There is no face crop and no combined score. The picture number does not change the order. A file with no video leaves it unmeasured. Motion is still unmeasured. The detail is in [docs/cut-optimization.md](docs/cut-optimization.md#milestone-1-request-and-response).
 
 A loud cut is still returned when it is the best one the windows allow. The tools do not accept or reject the edit. No feasible cut means the windows, the required removal, and the protected speech cannot be satisfied together, or the file does not cover them. It does not mean the cut would sound bad.
 
@@ -98,7 +100,7 @@ This project gives an agent the tools to do the same steps.
 4. **The agent decides** whether to apply the best cut, try another, or leave the material in.
 5. **Render** the chosen cuts. Source files are never modified.
 
-The first milestone covers this path using audio only. Video analysis (frame similarity, face tracking) comes after.
+The first milestone ranks cuts from the audio. Whole-frame difference and SSIM are reported beside that rank. Face tracking and motion come after.
 
 A later goal is splicing takes together: given several takes of the same video, the agent picks the best version of each section and the tools find the best points to cut from one take to the next.
 

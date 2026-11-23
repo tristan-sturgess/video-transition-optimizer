@@ -1,11 +1,13 @@
 """Score and search for a cut inside one recording.
 
-Milestone 1 cuts audio and video on the same frame boundary and ranks those
-boundaries by the audio level. A quieter edge ranks first. The score does not
-decide whether the cut should be used: a loud but feasible cut is still returned.
+Cuts fall on a shared frame boundary. The search ranks those boundaries by the
+audio level. A quieter edge ranks first. The score does not decide whether the
+cut should be used: a loud but feasible cut is still returned.
 
-Visual and motion measurements are not made. The output says so instead of
-filling them in.
+When downscaled frames are supplied, each returned cut also reports how
+different the two frames at the join are. That number is not part of the rank.
+Motion is not measured. A measurement that could not be made is listed instead
+of filled in.
 """
 
 from __future__ import annotations
@@ -17,12 +19,14 @@ from importlib.metadata import version as package_version
 
 import numpy as np
 
+from video_transition.frames import VISUAL_DESCRIPTION, compare_frames
 from video_transition.levels import HOP_SAMPLES, rms_per_hop, to_db
 from video_transition.view import measure_scale
 
 FRAME_RATE = 24
 SAMPLE_RATE = 44100
 SCORING_VERSION = "audio-level-1"
+VISUAL_VERSION = "frame-1"
 # Returned cuts are at least this many frames apart, so a flat quiet region
 # does not come back as several copies of one cut.
 DIVERSITY_FRAMES = 3
@@ -152,6 +156,28 @@ def optimize(samples: np.ndarray, duration_s: float, request: Request, source: d
     chosen = _diverse(ranked, request.top_k)
     best, alternatives = _pack(chosen, edges, scale)
     return _payload(source, request, scale, best, alternatives, None, counted, notes, "brute_force")
+
+
+def apply_visual(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
+    """Add whole-frame measurements to each returned cut.
+
+    `frames[i]` is file frame `origin + i`, uint8 RGB at 160x90. The audio
+    order is left as it is. A cut whose frame is missing keeps a null visual
+    score and says so.
+    """
+    candidates = [payload.get("best"), *payload.get("alternatives", [])]
+    measured = False
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        if _fill_visual(candidate, frames, origin):
+            measured = True
+    if measured:
+        payload["scoring_version"] = f"{SCORING_VERSION}+{VISUAL_VERSION}"
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _VISUAL]
+        payload["parameters"]["visual"] = VISUAL_DESCRIPTION
+        payload["parameters"]["visual_rank"] = "not used; the audio order is unchanged"
+    return payload
 
 
 def evaluate(samples: np.ndarray, duration_s: float, request: Request, source: dict) -> dict:
@@ -388,6 +414,37 @@ def _candidate(out_frame: int, in_frame: int, edges: _Edges, scale) -> dict:
         "warnings": notes,
         "unmeasured": unmeasured,
     }
+
+
+def _fill_visual(candidate: dict, frames: np.ndarray, origin: int) -> bool:
+    """True when both frames were present and scored."""
+    out_frame = candidate["outgoing_frame"]
+    in_frame = candidate["incoming_frame"]
+    picture_out = out_frame - 1
+    candidate["outgoing_picture_frame"] = picture_out if picture_out >= 0 else None
+    candidate["incoming_picture_frame"] = in_frame
+    outgoing = _frame_at(frames, origin, picture_out)
+    incoming = _frame_at(frames, origin, in_frame)
+    if outgoing is None or incoming is None:
+        candidate["scores"]["visual"] = None
+        candidate["measurements"]["mean_abs_diff"] = None
+        candidate["measurements"]["ssim"] = None
+        candidate["unmeasured"].append("visual")
+        return False
+    stats = compare_frames(outgoing, incoming)
+    candidate["scores"]["visual"] = stats["visual"]
+    candidate["measurements"]["mean_abs_diff"] = stats["mean_abs_diff"]
+    candidate["measurements"]["ssim"] = stats["ssim"]
+    return True
+
+
+def _frame_at(frames: np.ndarray, origin: int, frame: int) -> np.ndarray | None:
+    if frame < origin:
+        return None
+    index = frame - origin
+    if index >= len(frames):
+        return None
+    return frames[index]
 
 
 def _db_value(db: float, side: str, notes: list[str], unmeasured: list[str]) -> float | None:

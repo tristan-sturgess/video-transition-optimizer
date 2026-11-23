@@ -9,6 +9,7 @@ import numpy as np
 from video_transition.cli import run
 from video_transition.cuts import (
     CutError,
+    apply_visual,
     evaluate,
     frame_at,
     frame_sample,
@@ -16,6 +17,7 @@ from video_transition.cuts import (
     optimize,
     parse_request,
 )
+from video_transition.frames import FRAME_HEIGHT, FRAME_WIDTH, compare_frames
 
 
 def source():
@@ -224,6 +226,73 @@ class RequestTest(unittest.TestCase):
                 },
                 need_cut=False,
             )
+
+
+class VisualTest(unittest.TestCase):
+    def test_identical_frames_score_zero(self):
+        frame = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+        frame[..., 1] = 40
+        stats = compare_frames(frame, frame.copy())
+        self.assertEqual(stats["mean_abs_diff"], 0.0)
+        self.assertEqual(stats["ssim"], 1.0)
+        self.assertEqual(stats["visual"], 0.0)
+
+    def test_a_different_frame_scores_higher(self):
+        left = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+        right = np.full((FRAME_HEIGHT, FRAME_WIDTH, 3), 255, dtype=np.uint8)
+        stats = compare_frames(left, right)
+        self.assertGreater(stats["mean_abs_diff"], 200)
+        self.assertLess(stats["ssim"], 0.2)
+        self.assertGreater(stats["visual"], 0.8)
+
+    def test_visual_numbers_do_not_change_the_audio_order(self):
+        samples = loud_silence_loud()
+        asked = request()
+        result = optimize(samples, 1.5, asked, source())
+        before = [
+            (result["best"]["outgoing_frame"], result["best"]["incoming_frame"]),
+            *[
+                (item["outgoing_frame"], item["incoming_frame"])
+                for item in result["alternatives"]
+            ],
+        ]
+        frames = np.zeros((40, FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+        frames[0, :, :, 0] = 255
+        apply_visual(result, frames, 0)
+        after = [
+            (result["best"]["outgoing_frame"], result["best"]["incoming_frame"]),
+            *[
+                (item["outgoing_frame"], item["incoming_frame"])
+                for item in result["alternatives"]
+            ],
+        ]
+        self.assertEqual(before, after)
+        self.assertNotIn("visual_discontinuity", result["unmeasured"])
+        self.assertIn("motion_discontinuity", result["unmeasured"])
+        self.assertEqual(result["scoring_version"], "audio-level-1+frame-1")
+        self.assertIsNotNone(result["best"]["scores"]["visual"])
+        self.assertIn("mean_abs_diff", result["best"]["measurements"])
+        self.assertEqual(
+            result["best"]["outgoing_picture_frame"],
+            result["best"]["outgoing_frame"] - 1,
+        )
+        self.assertEqual(
+            result["best"]["incoming_picture_frame"],
+            result["best"]["incoming_frame"],
+        )
+
+    def test_a_cut_at_frame_zero_leaves_the_picture_unmeasured(self):
+        samples = loud_silence_loud()
+        asked = parse_request(
+            {"outgoing_end_s": 0.0, "incoming_start_s": 1.0},
+            need_cut=True,
+        )
+        result = evaluate(samples, 1.5, asked, source())
+        frames = np.zeros((30, FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+        apply_visual(result, frames, 0)
+        self.assertIsNone(result["best"]["scores"]["visual"])
+        self.assertIn("visual", result["best"]["unmeasured"])
+        self.assertIn("visual_discontinuity", result["unmeasured"])
 
 
 class CommandTest(unittest.TestCase):

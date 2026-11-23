@@ -99,9 +99,10 @@ def _run(argv: list[str] | None) -> int:
         help="Score one frame-aligned cut.",
         description=(
             "Score one cut exactly. Audio and video share the cut, on a frame "
-            "boundary. The score is the audio level at that boundary. A cut that "
-            "breaks a window or protected speech is reported as not feasible, "
-            "not given a low score."
+            "boundary. The rank is the audio level at that boundary. When the "
+            "file has video, the result also says how different the two frames "
+            "at the join are. A cut that breaks a window or protected speech is "
+            "reported as not feasible, not given a low score."
         ),
     )
     _add_request_arguments(evaluate)
@@ -111,8 +112,9 @@ def _run(argv: list[str] | None) -> int:
         description=(
             "Search the outgoing and incoming windows for frame-aligned cuts and "
             "return the quietest ones. A loud cut is still returned when it is "
-            "the best one the constraints allow. The score does not accept or "
-            "reject the edit."
+            "the best one the constraints allow. The picture difference is "
+            "reported and does not change the order. The score does not accept "
+            "or reject the edit."
         ),
     )
     _add_request_arguments(optimize)
@@ -145,6 +147,7 @@ def _cut(args: argparse.Namespace) -> None:
     import numpy as np
 
     from video_transition.cuts import evaluate, optimize, parse_request
+    from video_transition.frames import read_downscaled_video
 
     request_path = Path(args.request)
     try:
@@ -169,6 +172,8 @@ def _cut(args: argparse.Namespace) -> None:
     }
     run = evaluate if args.command == "evaluate" else optimize
     payload = run(samples, info.duration_seconds, request, source_info)
+    if info.video is not None:
+        _attach_visual(source, payload, read_downscaled_video)
     if info.video is None:
         payload["analysis"]["notes"].append(
             "no video stream; cut points are on a 24 fps grid, "
@@ -177,6 +182,26 @@ def _cut(args: argparse.Namespace) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(_cut_summary(payload), file=sys.stderr)
+
+
+def _attach_visual(source: Path, payload: dict, read_frames) -> None:
+    """Measure the frames of the cuts already chosen. Does not reorder them."""
+    from video_transition.cuts import apply_visual
+    needed: list[int] = []
+    for candidate in [payload.get("best"), *payload.get("alternatives", [])]:
+        if candidate is None:
+            continue
+        if candidate["outgoing_frame"] > 0:
+            needed.append(candidate["outgoing_frame"] - 1)
+        needed.append(candidate["incoming_frame"])
+    if not needed:
+        return
+    try:
+        frames = read_frames(source, max(needed))
+    except MediaError as exc:
+        payload["analysis"]["notes"].append(f"visual frames could not be read: {exc}")
+        return
+    apply_visual(payload, frames, 0)
 
 
 def _cut_summary(payload: dict) -> str:
@@ -190,10 +215,12 @@ def _cut_summary(payload: dict) -> str:
     else:
         level = f"{louder:.1f} dBFS"
     returned = payload["analysis"]["returned"]
+    visual = best["scores"].get("visual")
+    picture = f", visual {visual:.3f}" if isinstance(visual, (int, float)) else ""
     return (
         f"{returned} candidate{'s' if returned != 1 else ''}. "
         f"Best cut {best['outgoing_end_s']:.3f}s .. {best['incoming_start_s']:.3f}s, "
-        f"louder edge {level}."
+        f"louder edge {level}{picture}."
     )
 
 

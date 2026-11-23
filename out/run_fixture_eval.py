@@ -12,7 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from video_transition.cuts import evaluate, nearest_frame, optimize, parse_request
+from video_transition.cuts import apply_visual, evaluate, nearest_frame, optimize, parse_request
+from video_transition.frames import compare_frames, read_downscaled_video
 from video_transition.media import probe_file, read_pcm
 from video_transition.view import load_transcript
 
@@ -299,8 +300,24 @@ def main() -> None:
         }
         started = time.perf_counter()
         optimized = optimize(samples, info.duration_seconds, parse_request(body, need_cut=False), source)
+        ref_out = nearest_frame(clip["event_start_s"] - origin)
+        ref_in = nearest_frame(clip["event_end_s"] - origin)
+        through = ref_in
+        if optimized.get("best") is not None:
+            through = max(
+                through,
+                optimized["best"]["incoming_frame"],
+                *[item["incoming_frame"] for item in optimized["alternatives"]],
+            )
+        pixels = read_downscaled_video(path, through)
+        apply_visual(optimized, pixels, 0)
         row["elapsed_s"] = round(time.perf_counter() - started, 3)
         row["optimize"] = _shrink(optimized, origin)
+        row["visual_manifest"] = _visual_at(pixels, ref_out, ref_in)
+        row["visual_span"] = {
+            "frames_read": int(pixels.shape[0]),
+            "ssim_min": _ssim_span(pixels),
+        }
 
         naive_out = _outward_frame(windows["required"][0], origin, side="out")
         naive_in = _outward_frame(windows["required"][1], origin, side="in")
@@ -327,7 +344,180 @@ def main() -> None:
 
     destination = ROOT / "out" / "fixture-results.json"
     destination.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    summary = _visual_summary(results)
+    summary_path = ROOT / "out" / "video-summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {destination}", flush=True)
+    print(json.dumps(summary["headline"], indent=2), flush=True)
+
+
+def _visual_at(pixels: np.ndarray, out_frame: int, in_frame: int) -> dict | None:
+    if out_frame < 1 or in_frame < 0:
+        return None
+    if out_frame - 1 >= len(pixels) or in_frame >= len(pixels):
+        return None
+    stats = compare_frames(pixels[out_frame - 1], pixels[in_frame])
+    stats["outgoing_frame"] = out_frame
+    stats["incoming_frame"] = in_frame
+    return stats
+
+
+def _ssim_span(pixels: np.ndarray) -> dict:
+    """How much the whole frame moves inside the decoded prefix, apart from any cut."""
+
+    def pack(values: list[float]) -> dict | None:
+        if not values:
+            return None
+        return {
+            "min": round(min(values), 4),
+            "median": round(float(np.median(values)), 4),
+            "max": round(max(values), 4),
+        }
+
+    adjacent = [
+        compare_frames(pixels[index], pixels[index + 1])["ssim"]
+        for index in range(0, len(pixels) - 1, 6)
+    ]
+    one_second = [
+        compare_frames(pixels[index], pixels[index + 24])["ssim"]
+        for index in range(0, len(pixels) - 24, 12)
+    ]
+    return {"adjacent": pack(adjacent), "one_second": pack(one_second)}
+
+
+def _level(candidate: dict | None) -> float | None:
+    if candidate is None:
+        return None
+    value = candidate.get("louder_edge_db")
+    if value is None and any("digital silence" in note for note in candidate.get("warnings", [])):
+        return -200.0
+    return value
+
+
+def _worse(delta: tuple[int, int]) -> int:
+    return max(abs(delta[0]), abs(delta[1]))
+
+
+def _visual_summary(results: list[dict]) -> dict:
+    """Compare the manifest cut, the best audio cut, and the other returned cuts."""
+    removed = [row for row in results if str(row["kind"]).startswith("removed")]
+    kept = [row for row in results if str(row["kind"]).startswith("kept")]
+    rows = []
+    his_smoother = 0
+    near_closer = 0
+    near_groups = 0
+    ssim_gaps = []
+    for row in removed:
+        best = row["optimize"]["best"]
+        manifest = row.get("visual_manifest")
+        if best is None or manifest is None or best.get("ssim") is None:
+            rows.append({"id": row["id"], "missing": True})
+            continue
+        candidates = [best, *row["optimize"]["alternatives"]]
+        best_delta = tuple(row["comparison"]["best_delta_frames"])
+        best_level = _level(best)
+        near = []
+        for candidate in candidates:
+            level = _level(candidate)
+            if best_level is None or level is None or candidate.get("ssim") is None:
+                continue
+            if level <= best_level + 1.0:
+                delta = (
+                    candidate["outgoing_frame"] - manifest["outgoing_frame"],
+                    candidate["incoming_frame"] - manifest["incoming_frame"],
+                )
+                near.append((candidate, delta))
+        near_groups += 1 if len(near) >= 2 else 0
+        smoothest = max(near, key=lambda item: item[0]["ssim"]) if near else None
+        closer = False
+        if smoothest is not None and _worse(smoothest[1]) < _worse(best_delta):
+            closer = True
+            near_closer += 1
+        if manifest["ssim"] > best["ssim"] + 0.001:
+            his_smoother += 1
+        ssim_gaps.append(round(manifest["ssim"] - best["ssim"], 4))
+        rows.append({
+            "id": row["id"],
+            "kind": row["kind"],
+            "best_delta_frames": list(best_delta),
+            "manifest_ssim": manifest["ssim"],
+            "manifest_mad": manifest["mean_abs_diff"],
+            "manifest_visual": manifest["visual"],
+            "best_ssim": best["ssim"],
+            "best_mad": best["mean_abs_diff"],
+            "best_visual": best["visual"],
+            "best_louder_db": best.get("louder_edge_db"),
+            "his_smoother": manifest["ssim"] > best["ssim"] + 0.001,
+            "returned": [
+                {
+                    "delta": [
+                        candidate["outgoing_frame"] - manifest["outgoing_frame"],
+                        candidate["incoming_frame"] - manifest["incoming_frame"],
+                    ],
+                    "ssim": candidate.get("ssim"),
+                    "mad": candidate.get("mean_abs_diff"),
+                    "louder_db": candidate.get("louder_edge_db"),
+                    "visual": candidate.get("visual"),
+                }
+                for candidate in candidates
+            ],
+            "near_count": len(near),
+            "smoothest_is_closer": closer,
+            "smoothest_delta": list(smoothest[1]) if smoothest else None,
+            "smoothest_ssim": smoothest[0]["ssim"] if smoothest else None,
+            "one_second": row.get("visual_span", {}).get("ssim_min", {}).get("one_second"),
+            "adjacent": row.get("visual_span", {}).get("ssim_min", {}).get("adjacent"),
+        })
+
+    def best_ssims(group):
+        values = []
+        for row in group:
+            best = row["optimize"]["best"]
+            if best and best.get("ssim") is not None:
+                values.append(best["ssim"])
+        return values
+
+    removed_ssim = best_ssims(removed)
+    kept_ssim = best_ssims(kept)
+    return {
+        "headline": {
+            "removed": len(removed),
+            "kept": len(kept),
+            "his_ssim_higher": his_smoother,
+            "near_quiet_groups": near_groups,
+            "smoothest_near_cut_closer": near_closer,
+            "ssim_gap_manifest_minus_best": {
+                "min": min(ssim_gaps) if ssim_gaps else None,
+                "median": round(float(np.median(ssim_gaps)), 4) if ssim_gaps else None,
+                "max": max(ssim_gaps) if ssim_gaps else None,
+            },
+            "best_ssim_removed": _pack_values(removed_ssim),
+            "best_ssim_kept": _pack_values(kept_ssim),
+        },
+        "removed": rows,
+        "kept": [
+            {
+                "id": row["id"],
+                "kind": row["kind"],
+                "best_ssim": row["optimize"]["best"].get("ssim") if row["optimize"]["best"] else None,
+                "best_mad": row["optimize"]["best"].get("mean_abs_diff") if row["optimize"]["best"] else None,
+                "best_visual": row["optimize"]["best"].get("visual") if row["optimize"]["best"] else None,
+                "manifest_ssim": (row.get("visual_manifest") or {}).get("ssim"),
+                "manifest_mad": (row.get("visual_manifest") or {}).get("mean_abs_diff"),
+            }
+            for row in kept
+        ],
+    }
+
+
+def _pack_values(values: list[float]) -> dict | None:
+    if not values:
+        return None
+    return {
+        "min": round(min(values), 4),
+        "median": round(float(np.median(values)), 4),
+        "max": round(max(values), 4),
+    }
 
 
 def _outward_frame(raw_time: float, origin: float, side: str) -> int:
@@ -365,6 +555,11 @@ def _shrink(result: dict, origin: float) -> dict:
             "incoming_frame": candidate["incoming_frame"],
             "removed_duration_s": candidate["removed_duration_s"],
             "audio": candidate["scores"]["audio"],
+            "visual": candidate["scores"].get("visual"),
+            "ssim": candidate["measurements"].get("ssim"),
+            "mean_abs_diff": candidate["measurements"].get("mean_abs_diff"),
+            "outgoing_picture_frame": candidate.get("outgoing_picture_frame"),
+            "incoming_picture_frame": candidate.get("incoming_picture_frame"),
             "louder_edge_db": candidate["measurements"]["louder_edge_db"],
             "outgoing_edge_db": candidate["measurements"]["outgoing_edge_db"],
             "incoming_edge_db": candidate["measurements"]["incoming_edge_db"],
