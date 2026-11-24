@@ -26,7 +26,10 @@ from video_transition.view import measure_scale
 
 FRAME_RATE = 24
 SAMPLE_RATE = 44100
-SCORING_VERSION = "audio-level-1"
+SCORING_VERSION = "audio-level-2"
+# Cuts this close to the quietest louder edge are one plateau. The rank
+# then takes the middle of that plateau instead of its earliest frame.
+TIE_DB = 1.0
 VISUAL_VERSION = "frame-1"
 # Returned cuts are at least this many frames apart, so a flat quiet region
 # does not come back as several copies of one cut.
@@ -155,7 +158,7 @@ def optimize(samples: np.ndarray, duration_s: float, request: Request, source: d
     pairs, reason, counted = _feasible_pairs(request, limit, notes)
     if reason is not None:
         return _payload(source, request, scale, None, [], reason, counted, notes, "brute_force")
-    ranked = sorted(pairs, key=lambda pair: _rank_key(pair, edges))
+    ranked = _order_pairs(pairs, edges)
     chosen = _diverse(ranked, request.top_k)
     best, alternatives = _pack(chosen, edges, scale)
     return _payload(source, request, scale, best, alternatives, None, counted, notes, "brute_force")
@@ -369,13 +372,12 @@ def _inside(seconds: float, window: tuple[float, float]) -> bool:
     return window[0] - _TIME_EPS <= seconds <= window[1] + _TIME_EPS
 
 
-def _rank_key(pair: tuple[int, int], edges: _Edges) -> tuple:
-    out_frame, in_frame = pair
-    out_db = float(edges.before[out_frame])
-    in_db = float(edges.after[in_frame])
-    # NaN is unmeasured. Silence (-inf) is a real measurement and sorts first.
+def _edge_level(pair: tuple[int, int], edges: _Edges) -> tuple[float, float] | None:
+    """Louder edge and the step between the two edges. None when either is missing."""
+    out_db = float(edges.before[pair[0]])
+    in_db = float(edges.after[pair[1]])
     if math.isnan(out_db) or math.isnan(in_db):
-        return (1, math.inf, math.inf, out_frame, in_frame)
+        return None
     louder = max(out_db, in_db)
     if math.isinf(out_db) and math.isinf(in_db):
         step = 0.0
@@ -383,7 +385,50 @@ def _rank_key(pair: tuple[int, int], edges: _Edges) -> tuple:
         step = math.inf
     else:
         step = abs(out_db - in_db)
-    return (0, louder, step, out_frame, in_frame)
+    return louder, step
+
+
+def _near_quiet(level: float, best: float) -> bool:
+    """True when `level` is on the same plateau as the quietest louder edge."""
+    if math.isinf(best) and best < 0:
+        return math.isinf(level) and level < 0
+    return level <= best + TIE_DB
+
+
+def _order_pairs(pairs: list[tuple[int, int]], edges: _Edges) -> list[tuple[int, int]]:
+    """Quietest louder edge first. A 1 dB plateau is ordered from its middle.
+
+    The middle is the center of the outgoing frames on that plateau and the
+    center of the incoming frames. The pair closest to those two centers wins.
+    A smaller step, then the earlier frame, settles whatever is left. A cut
+    more than 1 dB louder stays behind the whole plateau.
+    """
+    measured = []
+    for pair in pairs:
+        level = _edge_level(pair, edges)
+        if level is not None:
+            measured.append((pair, level[0]))
+    if not measured:
+        return list(pairs)
+    best = min(level for _, level in measured)
+    plateau = [pair for pair, level in measured if _near_quiet(level, best)]
+    outs = sorted({pair[0] for pair in plateau})
+    ins = sorted({pair[1] for pair in plateau})
+    mid_out = (outs[0] + outs[-1]) / 2
+    mid_in = (ins[0] + ins[-1]) / 2
+
+    def key(pair: tuple[int, int]) -> tuple:
+        level = _edge_level(pair, edges)
+        if level is None:
+            return (2, math.inf, 0.0, math.inf, pair[0], pair[1])
+        louder, step = level
+        if _near_quiet(louder, best):
+            out_dist = abs(pair[0] - mid_out)
+            in_dist = abs(pair[1] - mid_in)
+            return (0, out_dist + in_dist, max(out_dist, in_dist), step, pair[0], pair[1])
+        return (1, louder, 0.0, step, pair[0], pair[1])
+
+    return sorted(pairs, key=key)
 
 
 def _diverse(ranked: list[tuple[int, int]], top_k: int) -> list[tuple[int, int]]:
@@ -610,7 +655,11 @@ def _payload(source, request, scale, best, alternatives, reason, counted, notes,
             "protected_speech_s": [list(item) for item in request.protected],
             "top_k": request.top_k,
             "edge": "10 ms RMS immediately outside the cut",
-            "rank": "quieter louder-edge first, then smaller level step, then earlier frame",
+            "rank": (
+                "quieter louder-edge first; within 1 dB of the quietest, the middle "
+                "of that near-quiet run; then smaller level step; then earlier frame"
+            ),
+            "tie_db": TIE_DB,
             "diversity_frames": DIVERSITY_FRAMES,
             "audio_score": (
                 "louder edge scaled from the recording's 10th percentile level "

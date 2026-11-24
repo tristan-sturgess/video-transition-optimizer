@@ -6,6 +6,7 @@ One-off. The tools themselves live in video_transition.cuts.
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import time
 from pathlib import Path
@@ -27,7 +28,7 @@ from video_transition.view import load_transcript
 ROOT = Path(__file__).resolve().parents[1]
 SR = 44100
 DS = 5  # correlation rate 8820 Hz
-PAD = 0.35  # how far past the neighboring word the search may move
+PAD = 0.35  # how far the search may move, kept inside the pause when the pause has a frame
 FRAME = 1 / 24
 
 FINALS = {
@@ -171,7 +172,22 @@ def recover(raw: np.ndarray, final: np.ndarray, event_a: float, event_b: float) 
     }
 
 
-def build_windows(words, event_a: float, event_b: float) -> dict:
+def _contains_frame(start: float, end: float) -> bool:
+    first = math.ceil((start - 1e-6) * 24)
+    last = math.floor((end + 1e-6) * 24)
+    return last >= first
+
+
+def build_windows(words, event_a: float, event_b: float, *, protect: bool = True) -> dict:
+    """Search windows for one fixture event.
+
+    The 0.35 s pad stays in the pause when that pause contains a frame, and
+    that neighbor is passed as protected speech, so a short word such as "to"
+    is not part of the search. When the pause is shorter than a frame, that
+    side keeps the old pad and is not protected: the word and the removal
+    leave no frame that satisfies both. `protect=False` is the first report's
+    windows, kept so the two changes can be scored apart.
+    """
     targets = [word for word in words if event_a <= (word.start + word.end) / 2 <= event_b]
     target_ids = {id(word) for word in targets}
     note = None
@@ -192,22 +208,59 @@ def build_windows(words, event_a: float, event_b: float) -> dict:
             prev = word
         if nxt is None and word.start >= req[1] - 0.02:
             nxt = word
-    out_lo = (prev.end - PAD) if prev is not None else req[0] - 0.40
+    old_out = (prev.end - PAD) if prev is not None else req[0] - 0.40
+    old_in = (nxt.start + PAD) if nxt is not None else req[1] + 0.40
+    out_in_pause = False
+    in_in_pause = False
+    if protect:
+        out_lo = prev.end if prev is not None else req[0] - PAD
+        in_hi = nxt.start if nxt is not None else req[1] + PAD
+        # A pause shorter than a frame has nowhere to put the pad except into
+        # the word. Keep the old pad there. Protecting that word as well would
+        # leave no legal frame, because the removal and the word overlap.
+        if out_lo >= req[0] or not _contains_frame(max(0.0, out_lo), req[0]):
+            out_lo = old_out
+            note = "the outgoing pause has no frame; the 0.35 s pad stays"
+        else:
+            out_in_pause = True
+        if in_hi <= req[1] or not _contains_frame(req[1], in_hi):
+            in_hi = old_in
+            note = "the incoming pause has no frame; the 0.35 s pad stays"
+        else:
+            in_in_pause = True
+    else:
+        out_lo = old_out
+        in_hi = old_in
     out_hi = req[0]
     in_lo = req[1]
-    in_hi = (nxt.start + PAD) if nxt is not None else req[1] + 0.40
     if out_lo >= out_hi:
         out_lo = out_hi - 0.40
         note = "the previous word overlaps the target; the outgoing window is 0.40 s wide"
     if in_hi <= in_lo:
         in_hi = in_lo + 0.40
         note = "the next word overlaps the target; the incoming window is 0.40 s wide"
+    protected: list[tuple[float, float]] = []
+    if protect:
+        # Only the side whose pad fits in the pause. The protected range is the
+        # neighbor outside the required removal, so a frame that still lands in
+        # the word is rejected.
+        if out_in_pause and prev is not None:
+            end = min(prev.end, req[0])
+            if end - prev.start > 0.01:
+                protected.append((prev.start, end))
+        if in_in_pause and nxt is not None:
+            start = max(nxt.start, req[1])
+            if nxt.end - start > 0.01:
+                protected.append((start, nxt.end))
     return {
         "required": req,
         "outgoing": (max(0.0, out_lo), out_hi),
         "incoming": (in_lo, in_hi),
+        "protected": protected,
         "note": note,
         "targets": [word.text for word in targets],
+        "prev": None if prev is None else prev.text,
+        "next": None if nxt is None else nxt.text,
     }
 
 
@@ -273,6 +326,11 @@ def main() -> None:
         out_w = to_clip(windows["outgoing"], origin, info.duration_seconds)
         in_w = to_clip(windows["incoming"], origin, info.duration_seconds)
         req = to_clip(windows["required"], origin, info.duration_seconds)
+        protected = []
+        for start, end in windows["protected"]:
+            clipped = to_clip((start, end), origin, info.duration_seconds)
+            if clipped is not None and clipped[1] > clipped[0]:
+                protected.append(clipped)
         reference = recover(raw_ds[recording], final_ds[recording], clip["event_start_s"], clip["event_end_s"])
         row = {
             "id": clip["id"],
@@ -297,13 +355,17 @@ def main() -> None:
         body = {
             "outgoing_window_s": out_w,
             "incoming_window_s": in_w,
-            "constraints": {"required_removal_s": req},
+            "constraints": {"required_removal_s": req, "protected_speech_s": protected},
             "top_k": 5,
         }
         row["request"] = {
             "outgoing_raw": [round(origin + out_w[0], 3), round(origin + out_w[1], 3)],
             "incoming_raw": [round(origin + in_w[0], 3), round(origin + in_w[1], 3)],
             "required_raw": [round(origin + req[0], 3), round(origin + req[1], 3)],
+            "protected": [
+                [round(origin + start, 3), round(origin + end, 3)] for start, end in protected
+            ],
+            "neighbors": [windows["prev"], windows["next"]],
         }
         started = time.perf_counter()
         optimized = optimize(samples, info.duration_seconds, parse_request(body, need_cut=False), source)

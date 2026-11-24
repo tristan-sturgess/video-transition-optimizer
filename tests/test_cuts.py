@@ -129,6 +129,19 @@ class OptimizeTest(unittest.TestCase):
         self.assertIsNone(result["best"])
         self.assertIn("required removal", result["infeasible"])
 
+    def test_a_flat_silence_uses_the_middle_of_the_quiet_run(self):
+        silence = np.zeros(44100 * 2, dtype=np.int16)
+        asked = request(
+            outgoing_window_s=[0.2, 0.8],
+            incoming_window_s=[1.2, 1.8],
+            constraints={"required_removal_s": [0.8, 1.2]},
+        )
+        result = optimize(silence, 2.0, asked, source())
+        # Frames 5..19 and 29..43 are the plateau. Its center is frame 12 and 36.
+        self.assertEqual(result["best"]["outgoing_frame"], 12)
+        self.assertEqual(result["best"]["incoming_frame"], 36)
+        self.assertEqual(result["scoring_version"], "audio-level-2")
+
     def test_diverse_cuts_are_not_adjacent_frames(self):
         silence = np.zeros(44100 * 2, dtype=np.int16)
         asked = request(
@@ -273,7 +286,7 @@ class VisualTest(unittest.TestCase):
         self.assertNotIn("visual_discontinuity", result["unmeasured"])
         self.assertIn("face_discontinuity", result["unmeasured"])
         self.assertIn("motion_discontinuity", result["unmeasured"])
-        self.assertEqual(result["scoring_version"], "audio-level-1+frame-1")
+        self.assertEqual(result["scoring_version"], "audio-level-2+frame-1")
         self.assertIsNotNone(result["best"]["scores"]["visual"])
         self.assertIn("mean_abs_diff", result["best"]["measurements"])
         self.assertEqual(
@@ -326,7 +339,7 @@ class FaceTest(unittest.TestCase):
         # own early frames by pretending they are file frames 0..N.
         apply_face(result, frames, 0)
         self.assertEqual(result["best"]["outgoing_frame"], before)
-        self.assertEqual(result["scoring_version"], "audio-level-1+face-1+head-1")
+        self.assertEqual(result["scoring_version"], "audio-level-2+face-1+head-1")
         self.assertNotIn("face_discontinuity", result["unmeasured"])
         self.assertNotIn("head_position", result["unmeasured"])
         self.assertIsNotNone(result["best"]["scores"]["face"])
