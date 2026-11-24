@@ -18,7 +18,7 @@ from video_transition.cuts import (
     optimize,
     parse_request,
 )
-from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, largest_face, score_face_pair
+from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, _displacement, largest_face, score_face_pair
 from video_transition.frames import FRAME_HEIGHT, FRAME_WIDTH, compare_frames
 
 
@@ -326,9 +326,19 @@ class FaceTest(unittest.TestCase):
         # own early frames by pretending they are file frames 0..N.
         apply_face(result, frames, 0)
         self.assertEqual(result["best"]["outgoing_frame"], before)
-        self.assertEqual(result["scoring_version"], "audio-level-1+face-1")
+        self.assertEqual(result["scoring_version"], "audio-level-1+face-1+head-1")
         self.assertNotIn("face_discontinuity", result["unmeasured"])
+        self.assertNotIn("head_position", result["unmeasured"])
         self.assertIsNotNone(result["best"]["scores"]["face"])
+        self.assertIsNotNone(result["best"]["measurements"]["head_jump"])
+        self.assertIsNotNone(result["best"]["measurements"]["shared_ssim"])
+
+    def test_a_sideways_shift_of_one_face_is_a_jump_of_one(self):
+        stats = _displacement((0, 0, 40, 40), (40, 0, 40, 40))
+        self.assertAlmostEqual(stats["head_shift"], 1.0, places=3)
+        self.assertAlmostEqual(stats["head_scale"], 0.0, places=3)
+        self.assertAlmostEqual(stats["head_jump"], 1.0, places=3)
+        self.assertAlmostEqual(stats["head_dx"], 1.0, places=3)
 
 
 class CommandTest(unittest.TestCase):

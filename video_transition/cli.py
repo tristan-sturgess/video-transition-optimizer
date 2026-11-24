@@ -147,7 +147,7 @@ def _cut(args: argparse.Namespace) -> None:
     import numpy as np
 
     from video_transition.cuts import evaluate, optimize, parse_request
-    from video_transition.faces import FACE_HEIGHT, FACE_WIDTH
+    from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, HEAD_SMOOTH
     from video_transition.frames import read_downscaled_video
 
     request_path = Path(args.request)
@@ -175,7 +175,9 @@ def _cut(args: argparse.Namespace) -> None:
     payload = run(samples, info.duration_seconds, request, source_info)
     if info.video is not None:
         _attach_visual(source, payload, read_downscaled_video)
-        _attach_face(source, payload, read_downscaled_video, FACE_WIDTH, FACE_HEIGHT)
+        _attach_face(
+            source, payload, read_downscaled_video, FACE_WIDTH, FACE_HEIGHT, HEAD_SMOOTH
+        )
     if info.video is None:
         payload["analysis"]["notes"].append(
             "no video stream; cut points are on a 24 fps grid, "
@@ -206,8 +208,10 @@ def _attach_visual(source: Path, payload: dict, read_frames) -> None:
     apply_visual(payload, frames, 0)
 
 
-def _attach_face(source: Path, payload: dict, read_frames, width: int, height: int) -> None:
-    """Measure the face on the cuts already chosen. Does not reorder them."""
+def _attach_face(
+    source: Path, payload: dict, read_frames, width: int, height: int, smooth: int
+) -> None:
+    """Measure the face and the head shift. Does not reorder the cuts."""
     from video_transition.cuts import apply_face
 
     needed: list[int] = []
@@ -216,7 +220,8 @@ def _attach_face(source: Path, payload: dict, read_frames, width: int, height: i
             continue
         if candidate["outgoing_frame"] > 0:
             needed.append(candidate["outgoing_frame"] - 1)
-        needed.append(candidate["incoming_frame"])
+        # The incoming side of the smoothed box looks a few frames past the cut.
+        needed.append(candidate["incoming_frame"] + smooth - 1)
     if not needed:
         return
     try:
@@ -243,6 +248,9 @@ def _cut_summary(payload: dict) -> str:
     face = best["scores"].get("face")
     if isinstance(face, (int, float)):
         picture += f", face {face:.3f}"
+    jump = best["measurements"].get("head_jump")
+    if isinstance(jump, (int, float)):
+        picture += f", head jump {jump:.3f}"
     return (
         f"{returned} candidate{'s' if returned != 1 else ''}. "
         f"Best cut {best['outgoing_end_s']:.3f}s .. {best['incoming_start_s']:.3f}s, "

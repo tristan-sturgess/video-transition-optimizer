@@ -28,7 +28,7 @@ Transcription is part of this milestone because everything else is built on time
 
 ### Not in Milestone 1
 
-- Face landmarks, pose, and motion. Whole-frame and face-region difference and SSIM are measured and do not change the rank. A contact sheet in `inspect` is not built yet.
+- Face landmarks and pose. Whole-frame difference, face-region difference, and head position (smoothed box shift and a shared crop) are measured and do not change the rank. A contact sheet in `inspect` is not built yet.
 - Split audio/video edits
 - Rendering a whole edited video from a list of cuts
 - Automatic editorial planning: the agent choosing what to cut across a whole video without being asked
