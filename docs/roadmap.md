@@ -70,6 +70,8 @@ One optimization, separate from that order: measure CrisperWhisper 2.0 large, me
 
 The samples include the hand-made final edits, so they show which cuts were actually made and where. The scripts in [scripts/](../scripts/README.md) line a finished edit up against its raw recording, build the committed clips from the spans that were chosen, and compare the tools with those cuts. Adding a recording or a clip follows [the add-fixture skill](../.agents/skills/add-fixture/SKILL.md). `fixtures/` is the set used for Milestone 1.
 
+Each finished edit is a re-encoded 1920×1080 24 fps file with a fixed crop of the raw frame, the same crop for the whole file: 1.20× on ai-agents and client-project-scoping, 1.30× on reranking, and 1.40× on semantic-similarity. A final frame does not match a raw frame until that crop is undone. After it is, frames inside a shot match at a correlation of about 0.98 to 0.99. Pinning a cut to a raw frame is where that match switches from the outgoing shot to the incoming one. Of the 117 removals measured across the four edits, 66 pinned to one frame and 51 to a short range, mostly where the speaker is still and neighbouring frames match equally well. See `measure_finished_cuts.py` in [scripts/README.md](../scripts/README.md).
+
 ### Cases to cover
 
 Add each case when the feature it tests exists.

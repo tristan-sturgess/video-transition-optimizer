@@ -62,7 +62,7 @@ Leave `samples/` and `out/` uncommitted. Commit the changed files under `fixture
     "Removed [UH] between \"mean\" and \"My name's Tristan.\""),
    ```
 
-   The id becomes `fixtures/clips/<id>.mp4`. The two times are the start and end of the event in the raw recording. The recording needs a video path.
+   The id becomes `fixtures/clips/<id>.mp4`. The two times are the start and end of the removed or kept passage in the raw recording, not the frame where the edit cuts. See the note on manifest intervals in [scripts/README.md](../../../scripts/README.md). The recording needs a video path.
 
    A kind that starts with `kept` is material the edit left in. Any other kind is a removal. Use one of these:
 
