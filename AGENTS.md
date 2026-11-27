@@ -9,6 +9,8 @@ Guidance for coding agents working in this repository.
 - [docs/architecture.md](docs/architecture.md): roles, planned tools, fixed rules, open decisions.
 - [docs/transcription.md](docs/transcription.md): which transcription measurements matter, and the published results behind the model choice.
 - [docs/cut-optimization.md](docs/cut-optimization.md): how a cut is refined and scored. Most of it describes later work; the doc says which parts Milestone 1 uses.
+- [scripts/README.md](scripts/README.md): what each fixture script does.
+- [.agents/skills/add-fixture/SKILL.md](.agents/skills/add-fixture/SKILL.md): how to add a recording or a clip to the fixture set. Follow it when doing that work.
 
 ## How to work on this project
 
@@ -50,6 +52,6 @@ Getting from a fresh clone to working tools should take as little effort as poss
 
 ## Working with the samples
 
-- `fixtures/` is the committed subset: full raw tracks as FLAC, their transcripts, and short video clips. `samples/` is the full local archive.
+- `fixtures/` is the committed subset: full raw tracks as FLAC, their transcripts, and short video clips. `samples/` is the full local archive. `scripts/` builds and checks `fixtures/`. Its outputs stay in `out/`.
 - File and folder names contain spaces and apostrophes. Quote every path.
 - All samples share one format (1080p, constant 24 fps, 44.1 kHz mono). Code may assume this for now, but it must check the assumption with `ffprobe` and fail with a clear error rather than produce wrong timestamps on a file that differs.

@@ -154,3 +154,5 @@ The media files total about 1 GB, so `samples/` is ignored by git.
 `fixtures/clips/` has 23 short excerpts of the raw video. Each one is a cut the finished edit made, or a filler the edit left in, with five seconds of the recording on either side. The picture is re-encoded, so the frames are not the original pixels. The audio is the matching stretch of the WAV, so a level measured on the clip is the same measurement as on the full track. Time inside a clip starts at 0. `fixtures/manifest.json` records where that stretch sits in the raw recording, and what was removed or left in.
 
 `hiden context` has a track and a transcript, and no clips. It has no finished edit, so there is no record of which cuts were made.
+
+The scripts that built this set are indexed in [scripts/README.md](scripts/README.md). Adding a recording or a clip follows [.agents/skills/add-fixture/SKILL.md](.agents/skills/add-fixture/SKILL.md).

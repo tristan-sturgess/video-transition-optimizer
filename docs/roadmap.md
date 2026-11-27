@@ -68,9 +68,7 @@ One optimization, separate from that order: measure CrisperWhisper 2.0 large, me
 
 ### Using the samples
 
-The samples include the hand-made final edits, so they show which cuts were actually made and where. A final edit can be lined up against its raw recording by audio: a quick check found that a 4-second snippet of a final edit can be located in its raw recording by cross-correlation. That makes it possible to recover the ranges that were kept and removed, and compare them with what the tools propose.
-
-This is an idea to use when evaluation needs it, not something to build up front. For Milestone 1, a handful of cuts picked by hand is enough.
+The samples include the hand-made final edits, so they show which cuts were actually made and where. The scripts in [scripts/](../scripts/README.md) line a finished edit up against its raw recording, build the committed clips from the spans that were chosen, and compare the tools with those cuts. Adding a recording or a clip follows [the add-fixture skill](../.agents/skills/add-fixture/SKILL.md). `fixtures/` is the set used for Milestone 1.
 
 ### Cases to cover
 
