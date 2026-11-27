@@ -179,14 +179,14 @@ Whether an agent can pick good cut points from these views has not been tested y
 
 ## Building blocks
 
-Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels, Matplotlib for the `inspect` image, and OpenCV 4 for the Haar face detector. The cascade file ships with the package. Face landmarks are not in use.
+Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels, Matplotlib for the `inspect` image, and MediaPipe Face Landmarker for expression and head pose. The landmarker model is downloaded on first use. OpenCV comes in with MediaPipe. `scripts/probe_faces.py` still counts Haar hits. `evaluate` and `optimize` do not.
 
 | Need | Candidates |
 | --- | --- |
 | Audio features | NumPy, SciPy, Librosa |
 | Voice activity | Silero VAD |
 | Frame similarity | scikit-image, OpenCV |
-| Face landmarks and head pose | MediaPipe Face Landmarker |
+| Face landmarks and head pose | MediaPipe Face Landmarker, in use |
 | Generated graphics | Remotion |
 
 Keep three things separate in the code: search windows, hard constraints that protect speech, and scoring weights or configuration.
@@ -199,5 +199,5 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 | --- | --- | --- |
 | Whether audio cut points can sit between video frames | No. Milestone 1 cuts audio and video on the same frame-aligned points. `evaluate` rejects a time that is not a frame boundary. | If steps of one frame (42 ms) prove too coarse for clean audio |
 | Audio fades at the join | None. Milestone 1 returns a hard cut. | When clicks are audible in previews |
-| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Within 1 dB of the quietest edge, the rank uses the middle of that run. Whole-frame and face-region difference and SSIM are reported raw (`scores.visual` and `scores.face` are each 1 − SSIM). Head position is the smoothed box shift and a shared-crop SSIM (`scores.head`). None of them are weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
+| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Within 1 dB of the quietest edge, the rank uses the middle of that run. Whole-frame difference and SSIM are reported raw (`scores.visual` is 1 − SSIM). Gaze, mouth, and expression are `1 - exp(-sum(weight × delta²))` with every blendshape weight at 1. Head pose uses a 15° rotation reference and a translation reference of 3.5, both taken from the largest one-second moves in the fixture clips. None of them are weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
 | Variable frame rate and other formats | Assume the sample format, verify it, fail clearly | When a source that differs turns up |

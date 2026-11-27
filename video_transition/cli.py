@@ -177,7 +177,7 @@ def _cut(args: argparse.Namespace) -> None:
     import numpy as np
 
     from video_transition.cuts import evaluate, optimize, parse_request
-    from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, HEAD_SMOOTH
+    from video_transition.expression import FACE_HEIGHT, FACE_WIDTH
     from video_transition.frames import read_downscaled_video
 
     request_path = Path(args.request)
@@ -205,8 +205,8 @@ def _cut(args: argparse.Namespace) -> None:
     payload = run(samples, info.duration_seconds, request, source_info)
     if info.video is not None:
         _attach_visual(source, payload, read_downscaled_video)
-        _attach_face(
-            source, payload, read_downscaled_video, FACE_WIDTH, FACE_HEIGHT, HEAD_SMOOTH
+        _attach_expression(
+            source, payload, read_downscaled_video, FACE_WIDTH, FACE_HEIGHT, request.detail
         )
     if info.video is None:
         payload["analysis"]["notes"].append(
@@ -238,11 +238,16 @@ def _attach_visual(source: Path, payload: dict, read_frames) -> None:
     apply_visual(payload, frames, 0)
 
 
-def _attach_face(
-    source: Path, payload: dict, read_frames, width: int, height: int, smooth: int
+def _attach_expression(
+    source: Path,
+    payload: dict,
+    read_frames,
+    width: int,
+    height: int,
+    detail: tuple[str, ...],
 ) -> None:
-    """Measure the face and the head shift. Does not reorder the cuts."""
-    from video_transition.cuts import apply_face
+    """Measure blendshapes and head pose. Does not reorder the cuts."""
+    from video_transition.cuts import apply_expression
 
     needed: list[int] = []
     for candidate in [payload.get("best"), *payload.get("alternatives", [])]:
@@ -250,16 +255,18 @@ def _attach_face(
             continue
         if candidate["outgoing_frame"] > 0:
             needed.append(candidate["outgoing_frame"] - 1)
-        # The incoming side of the smoothed box looks a few frames past the cut.
-        needed.append(candidate["incoming_frame"] + smooth - 1)
+        needed.append(candidate["incoming_frame"])
     if not needed:
         return
     try:
         frames = read_frames(source, max(needed), width=width, height=height)
     except MediaError as exc:
-        payload["analysis"]["notes"].append(f"face frames could not be read: {exc}")
+        payload["analysis"]["notes"].append(f"expression frames could not be read: {exc}")
         return
-    apply_face(payload, frames, 0)
+    try:
+        apply_expression(payload, frames, 0, detail)
+    except MediaError as exc:
+        payload["analysis"]["notes"].append(f"expression could not be measured: {exc}")
 
 
 def _cut_summary(payload: dict) -> str:
@@ -275,12 +282,10 @@ def _cut_summary(payload: dict) -> str:
     returned = payload["analysis"]["returned"]
     visual = best["scores"].get("visual")
     picture = f", visual {visual:.3f}" if isinstance(visual, (int, float)) else ""
-    face = best["scores"].get("face")
-    if isinstance(face, (int, float)):
-        picture += f", face {face:.3f}"
-    jump = best["measurements"].get("head_jump")
-    if isinstance(jump, (int, float)):
-        picture += f", head jump {jump:.3f}"
+    for name in ("gaze", "mouth", "expression", "head"):
+        value = best["scores"].get(name)
+        if isinstance(value, (int, float)):
+            picture += f", {name} {value:.3f}"
     return (
         f"{returned} candidate{'s' if returned != 1 else ''}. "
         f"Best cut {best['outgoing_end_s']:.3f}s .. {best['incoming_start_s']:.3f}s, "

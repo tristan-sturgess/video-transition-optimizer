@@ -2,7 +2,7 @@
 name: review-cut
 description: >-
   Write the HTML review of one scored cut: the uncut stretch beside the cut,
-  the level chart, the two frames at the join with the head box, and the
+  the level chart, the two frames at the join with the face box, and the
   scores. Use when reviewing a cut, visualizing scores, comparing the frames
   at a join, or generating the review page. The page reads an optimize or
   evaluate result. It does not search or score.
@@ -45,7 +45,7 @@ The page plays two seconds on either side of the best cut, uncut and with the cu
 What the page does itself, because nothing else writes these:
 
 - The uncut excerpt. `preview` only renders the cut applied.
-- JPEG stills of the frames the scores compared. The browser draws the head box.
+- JPEG stills of the frames the scores compared. The browser draws the face box.
 - The interactive chart. It uses the same level measurement as `inspect`. `inspect` does not save that measurement, so the page measures it again.
 
 Leave `out/` uncommitted.

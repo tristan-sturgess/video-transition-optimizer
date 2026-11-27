@@ -9,7 +9,7 @@ import numpy as np
 from video_transition.cli import run
 from video_transition.cuts import (
     CutError,
-    apply_face,
+    apply_expression,
     apply_visual,
     evaluate,
     frame_at,
@@ -18,7 +18,7 @@ from video_transition.cuts import (
     optimize,
     parse_request,
 )
-from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, _displacement, largest_face, score_face_pair
+from video_transition.expression import FACE_HEIGHT, FACE_WIDTH
 from video_transition.frames import FRAME_HEIGHT, FRAME_WIDTH, compare_frames
 
 
@@ -73,7 +73,8 @@ class OptimizeTest(unittest.TestCase):
         self.assertEqual(best["scores"]["audio"], 0.0)
         self.assertIn("digital silence", " ".join(best["warnings"]))
         self.assertIn("visual_discontinuity", result["unmeasured"])
-        self.assertIn("face_discontinuity", result["unmeasured"])
+        self.assertIn("expression", result["unmeasured"])
+        self.assertIn("head_pose", result["unmeasured"])
         self.assertIn("motion_discontinuity", result["unmeasured"])
         self.assertEqual(result["confidence"], "uncalibrated")
 
@@ -284,7 +285,8 @@ class VisualTest(unittest.TestCase):
         ]
         self.assertEqual(before, after)
         self.assertNotIn("visual_discontinuity", result["unmeasured"])
-        self.assertIn("face_discontinuity", result["unmeasured"])
+        self.assertIn("expression", result["unmeasured"])
+        self.assertIn("head_pose", result["unmeasured"])
         self.assertIn("motion_discontinuity", result["unmeasured"])
         self.assertEqual(result["scoring_version"], "audio-level-2+frame-1")
         self.assertIsNotNone(result["best"]["scores"]["visual"])
@@ -312,46 +314,88 @@ class VisualTest(unittest.TestCase):
         self.assertIn("visual_discontinuity", result["unmeasured"])
 
 
-class FaceTest(unittest.TestCase):
-    def test_a_blank_frame_has_no_face(self):
-        blank = np.zeros((FACE_HEIGHT, FACE_WIDTH, 3), dtype=np.uint8)
-        self.assertIsNone(largest_face(blank))
-        scored = score_face_pair(blank, blank)
-        self.assertIsNone(scored["ssim"])
-        self.assertEqual(scored["missing"], ["outgoing", "incoming"])
+class ExpressionRequestTest(unittest.TestCase):
+    def test_detail_accepts_blendshapes_and_landmarks(self):
+        asked = parse_request(
+            {
+                "outgoing_window_s": [0.1, 0.2],
+                "incoming_window_s": [0.3, 0.4],
+                "detail": ["landmarks", "blendshapes", "blendshapes"],
+            },
+            need_cut=False,
+        )
+        self.assertEqual(asked.detail, ("landmarks", "blendshapes"))
 
-    def test_the_same_face_scores_zero_and_does_not_change_the_order(self):
-        path = Path("fixtures/clips/ai-agents-uh-after-mean.mp4")
-        if not path.is_file():
-            self.skipTest("fixture clip is not in this checkout")
-        from video_transition.frames import read_downscaled_video
+    def test_an_unknown_detail_is_refused(self):
+        with self.assertRaisesRegex(CutError, "detail"):
+            parse_request(
+                {
+                    "outgoing_window_s": [0.1, 0.2],
+                    "incoming_window_s": [0.3, 0.4],
+                    "detail": ["pose"],
+                },
+                need_cut=False,
+            )
 
-        frames = read_downscaled_video(path, 48, width=FACE_WIDTH, height=FACE_HEIGHT)
-        same = score_face_pair(frames[24], frames[24])
-        self.assertEqual(same["ssim"], 1.0)
-        self.assertEqual(same["visual"], 0.0)
-        self.assertIsNotNone(same["outgoing_box"])
-
+    def test_expression_numbers_do_not_change_the_audio_order(self):
         samples = loud_silence_loud()
         result = optimize(samples, 1.5, request(), source())
         before = result["best"]["outgoing_frame"]
-        # The synthetic audio's frames are not in this clip. Score the clip's
-        # own early frames by pretending they are file frames 0..N.
-        apply_face(result, frames, 0)
-        self.assertEqual(result["best"]["outgoing_frame"], before)
-        self.assertEqual(result["scoring_version"], "audio-level-2+face-1+head-1")
-        self.assertNotIn("face_discontinuity", result["unmeasured"])
-        self.assertNotIn("head_position", result["unmeasured"])
-        self.assertIsNotNone(result["best"]["scores"]["face"])
-        self.assertIsNotNone(result["best"]["measurements"]["head_jump"])
-        self.assertIsNotNone(result["best"]["measurements"]["shared_ssim"])
+        frames = np.zeros((40, FACE_HEIGHT, FACE_WIDTH, 3), dtype=np.uint8)
 
-    def test_a_sideways_shift_of_one_face_is_a_jump_of_one(self):
-        stats = _displacement((0, 0, 40, 40), (40, 0, 40, 40))
-        self.assertAlmostEqual(stats["head_shift"], 1.0, places=3)
-        self.assertAlmostEqual(stats["head_scale"], 0.0, places=3)
-        self.assertAlmostEqual(stats["head_jump"], 1.0, places=3)
-        self.assertAlmostEqual(stats["head_dx"], 1.0, places=3)
+        def fake(outgoing, incoming, detail=()):
+            payload = {
+                "gaze": 0.2,
+                "mouth": 0.3,
+                "expression": 0.4,
+                "head": 0.5,
+                "rotation_delta_deg": 3.0,
+                "translation_delta": 0.4,
+                "outgoing_landmark_box": [10, 20, 30, 40],
+                "incoming_landmark_box": [12, 22, 30, 40],
+                "missing": None,
+                "missing_coefficients": [],
+                "missing_pose": False,
+            }
+            if "blendshapes" in detail:
+                payload["blendshapes"] = {"deltas": {"jawOpen": 0.2}}
+            return payload
+
+        apply_expression(result, frames, 0, ("blendshapes",), fake)
+        self.assertEqual(result["best"]["outgoing_frame"], before)
+        self.assertEqual(result["scoring_version"], "audio-level-2+expression-1+pose-1")
+        self.assertNotIn("expression", result["unmeasured"])
+        self.assertNotIn("head_pose", result["unmeasured"])
+        self.assertEqual(result["best"]["scores"]["gaze"], 0.2)
+        self.assertEqual(result["best"]["scores"]["head"], 0.5)
+        self.assertEqual(result["best"]["measurements"]["rotation_delta_deg"], 3.0)
+        self.assertIn("blendshapes", result["best"]["measurements"])
+        self.assertNotIn("landmarks", result["best"]["measurements"])
+
+    def test_a_missing_face_is_named(self):
+        result = optimize(loud_silence_loud(), 1.5, request(), source())
+        frames = np.zeros((40, FACE_HEIGHT, FACE_WIDTH, 3), dtype=np.uint8)
+
+        def fake(outgoing, incoming, detail=()):
+            return {
+                "gaze": None,
+                "mouth": None,
+                "expression": None,
+                "head": None,
+                "rotation_delta_deg": None,
+                "translation_delta": None,
+                "outgoing_landmark_box": None,
+                "incoming_landmark_box": [1, 2, 3, 4],
+                "missing": ["outgoing"],
+                "missing_coefficients": [],
+                "missing_pose": False,
+            }
+
+        apply_expression(result, frames, 0, (), fake)
+        self.assertEqual(result["scoring_version"], "audio-level-2")
+        self.assertIn("expression", result["unmeasured"])
+        self.assertIn("expression:outgoing", result["best"]["unmeasured"])
+        self.assertIsNone(result["best"]["scores"]["mouth"])
 
 
 class CommandTest(unittest.TestCase):

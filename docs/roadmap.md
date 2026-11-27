@@ -28,7 +28,7 @@ Transcription is part of this milestone because everything else is built on time
 
 ### Not in Milestone 1
 
-- Face landmarks and pose. Whole-frame difference, face-region difference, and head position (smoothed box shift and a shared crop) are measured and do not change the rank. A contact sheet in `inspect` is not built yet.
+- Motion trajectories. Whole-frame difference, blendshape scores (gaze, mouth, expression), and head pose are measured and do not change the rank. A contact sheet in `inspect` is not built yet.
 - Split audio/video edits
 - Rendering a whole edited video from a list of cuts
 - Automatic editorial planning: the agent choosing what to cut across a whole video without being asked
@@ -56,8 +56,8 @@ An agent can take a sample recording, get a transcript with timestamped fillers,
 In rough order. Reorder freely based on what Milestone 1 shows. Each item is described in [cut-optimization.md](cut-optimization.md) or [architecture.md](architecture.md).
 
 1. **Whole-video render.** Apply a list of chosen cuts to a full recording with FFmpeg trim and concat, keeping the source and the edit list so every edit can be undone and rendered again. Pull this forward as soon as single cuts are good enough to want a full edit.
-2. **Basic video scoring.** Downscaled frame difference and SSIM around the join, and the same measures on a Haar face crop, are in `evaluate` and `optimize`. Still to do: a contact sheet of frames in `inspect`. Landmarks and pose stay in the next item.
-3. **Perceptual improvements.** Face location, landmarks, and head pose; similarity of the face region; motion-aware scoring. Voice activity detection, protected phoneme boundaries, and a limited set of audio fades. Compare the ranking with human preferences, then tune weights and warning flags.
+2. **Basic video scoring.** Downscaled frame difference and SSIM around the join are in `evaluate` and `optimize`, along with gaze, mouth, expression, and head pose. Still to do: a contact sheet of frames in `inspect`.
+3. **Perceptual improvements.** Motion-aware scoring, and tuning the blendshape weights and the pose references against human preferences. Voice activity detection, protected phoneme boundaries, and a limited set of audio fades.
 4. **Split edits.** Jointly optimized separate audio and video cut points for removals within one source. Reports the agent can read that state the exact timeline mapping.
 5. **Splicing takes together.** The agent picks the best version of each section from several takes of the same material, and the tools find the best points to cut between them. See [the workflow](architecture.md#splicing-takes-together-later). Testing this needs sample recordings with more than one take of the same video.
 6. **Wider workflows.** Editorial planning by the agent across a whole video, and optional Remotion graphics.

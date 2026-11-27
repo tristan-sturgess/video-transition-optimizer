@@ -3,7 +3,7 @@
 The page reads an optimize or evaluate result. It does not search or score.
 It plays two seconds on either side of the best cut, once uncut and once
 with that cut applied, draws the level marks for that stretch, and shows the
-two frames at the selected join with the head box on each.
+two frames at the selected join with the face box on each.
 """
 
 from __future__ import annotations
@@ -16,14 +16,14 @@ from pathlib import Path
 import numpy as np
 
 from video_transition.cuts import frame_sample, frame_seconds
-from video_transition.faces import FACE_HEIGHT, FACE_WIDTH
+from video_transition.expression import FACE_HEIGHT, FACE_WIDTH
 from video_transition.media import MediaError, assert_output_safe, probe_file, read_pcm
 from video_transition.plot import DETAIL_HOPS
 from video_transition.preview import PREVIEW_PAD_FRAMES, render_preview
 from video_transition.view import Transcript, Word, build, load_transcript, report
 
 ROOT = Path(__file__).resolve().parents[1]
-# Half of 1920x1080, so the stills stay sharp and the 320x180 head box scales evenly.
+# Half of 1920x1080, so the stills stay sharp and the 320x180 face box scales evenly.
 STILL_WIDTH = 960
 STILL_HEIGHT = 540
 
@@ -632,7 +632,7 @@ PAGE = """<!DOCTYPE html>
   </section>
   <section class="frames">
     <h2>Frames at the cut</h2>
-    <p class="hint">The last frame kept before the cut, and the first frame kept after it. The faint box is the smoothed head on that side. Visual compares the whole frames. Face compares each head cropped on its own box. Head compares both frames inside the before box, and the jump is how far the two boxes moved.</p>
+    <p class="hint">The last frame kept before the cut, and the first frame kept after it. The faint box is the face landmarks on that side. Visual compares the whole frames. Gaze, mouth, and expression come from the blendshapes. Head is how far the face rotated and shifted.</p>
     <div class="frame-pair">
       <figure>
         <figcaption id="frame-out-caption">Before the cut</figcaption>
@@ -660,7 +660,7 @@ PAGE = """<!DOCTYPE html>
         <thead>
           <tr>
             <th>Cut</th><th>Out</th><th>In</th><th>Removed</th>
-            <th>Audio</th><th>Louder</th><th>Visual</th><th>Face</th><th>Head</th><th>Jump</th>
+            <th>Audio</th><th>Louder</th><th>Visual</th><th>Gaze</th><th>Mouth</th><th>Expression</th><th>Head</th>
           </tr>
         </thead>
         <tbody id="score-body"></tbody>
@@ -1005,7 +1005,7 @@ function renderTable() {
     row.appendChild(cell(cut.label, colorOf(cut)));
     if (cut.infeasible && cut.outgoing_s == null) {
       const span = document.createElement("td");
-      span.colSpan = 9;
+      span.colSpan = 10;
       span.textContent = cut.infeasible;
       row.appendChild(span);
     } else {
@@ -1015,9 +1015,10 @@ function renderTable() {
       row.appendChild(cell(scoreText(cut.scores.audio)));
       row.appendChild(cell(edgeText(cut, "louder_edge_db")));
       row.appendChild(cell(scoreText(cut.scores.visual)));
-      row.appendChild(cell(scoreText(cut.scores.face)));
+      row.appendChild(cell(scoreText(cut.scores.gaze)));
+      row.appendChild(cell(scoreText(cut.scores.mouth)));
+      row.appendChild(cell(scoreText(cut.scores.expression)));
       row.appendChild(cell(scoreText(cut.scores.head)));
-      row.appendChild(cell(scoreText(cut.measurements.head_jump)));
     }
     row.addEventListener("click", () => choose(index));
     body.appendChild(row);
@@ -1053,8 +1054,8 @@ function renderFrames() {
   }
   const stills = cut.stills || {};
   const picture = cut.picture || [null, null];
-  paintStill("out", stills.outgoing, picture[0], cut.measurements && cut.measurements.outgoing_head_box, "Before the cut", space);
-  paintStill("in", stills.incoming, picture[1], cut.measurements && cut.measurements.incoming_head_box, "After the cut", space);
+  paintStill("out", stills.outgoing, picture[0], cut.measurements && cut.measurements.outgoing_landmark_box, "Before the cut", space);
+  paintStill("in", stills.incoming, picture[1], cut.measurements && cut.measurements.incoming_landmark_box, "After the cut", space);
 }
 function paintStill(side, file, frame, box, label, space) {
   const img = document.getElementById("frame-" + side);
@@ -1073,7 +1074,7 @@ function paintStill(side, file, frame, box, label, space) {
   img.src = file;
   img.alt = caption.textContent;
   if (!box) {
-    meta.textContent = "No head box on this frame.";
+    meta.textContent = "No face box on this frame.";
     return;
   }
   overlay.appendChild(el("rect", {
@@ -1086,7 +1087,7 @@ function paintStill(side, file, frame, box, label, space) {
     fill: "none",
     stroke: "#fff", "stroke-opacity": 0.8, "stroke-width": 1.25,
   }));
-  meta.textContent = "Head box " + box.join(", ") + " on the " + space.width + "×" + space.height + " detection frame.";
+  meta.textContent = "Face box " + box.join(", ") + " on the " + space.width + "×" + space.height + " detection frame.";
 }
 
 function renderDetail() {
@@ -1127,22 +1128,17 @@ function renderDetail() {
     ["SSIM", measure(cut, "ssim", 3)],
     ["Visual score", scoreText(cut.scores.visual)],
   ]);
-  group(root, "Face", [
-    ["Mean abs diff", measure(cut, "face_mean_abs_diff", 2)],
-    ["SSIM", measure(cut, "face_ssim", 3)],
-    ["Face score", scoreText(cut.scores.face)],
-    ["Outgoing box", box(cut.measurements.outgoing_face_box)],
-    ["Incoming box", box(cut.measurements.incoming_face_box)],
+  group(root, "Expression", [
+    ["Gaze", scoreText(cut.scores.gaze)],
+    ["Mouth", scoreText(cut.scores.mouth)],
+    ["Expression", scoreText(cut.scores.expression)],
+    ["Outgoing box", box(cut.measurements.outgoing_landmark_box)],
+    ["Incoming box", box(cut.measurements.incoming_landmark_box)],
   ]);
   group(root, "Head", [
-    ["dx, dy", pair(cut.measurements.head_dx, cut.measurements.head_dy)],
-    ["Shift", measure(cut, "head_shift", 3)],
-    ["Scale", measure(cut, "head_scale", 3)],
-    ["Jump", measure(cut, "head_jump", 3)],
-    ["Shared SSIM", measure(cut, "shared_ssim", 3)],
+    ["Rotation", rotationText(cut)],
+    ["Translation", measure(cut, "translation_delta", 3)],
     ["Head score", scoreText(cut.scores.head)],
-    ["Outgoing box", box(cut.measurements.outgoing_head_box)],
-    ["Incoming box", box(cut.measurements.incoming_head_box)],
   ]);
   const where = document.createElement("p");
   where.className = "muted";
@@ -1165,6 +1161,10 @@ function group(root, name, rows) {
     list.appendChild(dd);
   }
   root.appendChild(list);
+}
+function rotationText(cut) {
+  const value = measure(cut, "rotation_delta_deg", 2);
+  return value === "unmeasured" ? value : value + "°";
 }
 function measure(cut, key, places) {
   const value = cut.measurements ? cut.measurements[key] : null;
@@ -1192,7 +1192,7 @@ function fillIntro() {
   document.getElementById("meta").textContent = bits.join(" ");
   const anchors = "The best cut is chosen from the audio level at the join: the louder of the 10 ms just before it and the 10 ms just after it. That level is scaled from 0 at "
     + scale.low_db.toFixed(1) + " dBFS to 1 at " + scale.high_db.toFixed(1)
-    + " dBFS. Lower is quieter. Cuts within 1 dB of the quietest count as the same, and the best one is the middle of that stretch, so it is not always the lowest audio number. Visual, face, and head are measured beside it. Lower means the frames are more alike. They are not combined with the audio score, and they do not change which cut is best. Quiet, the dashed line, is "
+    + " dBFS. Lower is quieter. Cuts within 1 dB of the quietest count as the same, and the best one is the middle of that stretch, so it is not always the lowest audio number. Visual, gaze, mouth, expression, and head are measured beside it. Lower means the frames are more alike. They are not combined with the audio score, and they do not change which cut is best. Quiet, the dashed line, is "
     + scale.quiet_db.toFixed(1) + " dBFS. "
     + (DATA.feasible_pairs == null ? "" : DATA.feasible_pairs + " feasible cuts were scored. ")
     + "Scoring " + DATA.scoring_version + ", " + DATA.confidence + ".";

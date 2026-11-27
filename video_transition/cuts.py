@@ -5,9 +5,10 @@ audio level. A quieter edge ranks first. The score does not decide whether the
 cut should be used: a loud but feasible cut is still returned.
 
 When downscaled frames are supplied, each returned cut also reports how
-different the two frames at the join are, for the whole frame and for the
-face region. Those numbers are not part of the rank. Motion is not measured.
-A measurement that could not be made is listed instead of filled in.
+different the two frames at the join are: the whole frame, the face
+blendshapes, and the head pose. Those numbers are not part of the rank.
+Motion is not measured. A measurement that could not be made is listed
+instead of filled in.
 """
 
 from __future__ import annotations
@@ -19,7 +20,16 @@ from importlib.metadata import version as package_version
 
 import numpy as np
 
-from video_transition.faces import FACE_DESCRIPTION, HEAD_DESCRIPTION, HEAD_SMOOTH, measure_head, score_face_pair
+from video_transition.expression import (
+    EXPRESSION,
+    EXPRESSION_DESCRIPTION,
+    GAZE,
+    MOUTH,
+    POSE_DESCRIPTION,
+    ROTATION_REFERENCE_DEG,
+    TRANSLATION_REFERENCE,
+    compare_faces,
+)
 from video_transition.frames import VISUAL_DESCRIPTION, compare_frames
 from video_transition.levels import HOP_SAMPLES, rms_per_hop, to_db
 from video_transition.view import measure_scale
@@ -39,9 +49,10 @@ _TIME_EPS = 1e-6
 _FRAME_TOLERANCE = 0.5 / SAMPLE_RATE
 
 _VISUAL = "visual_discontinuity"
-_FACE = "face_discontinuity"
-_HEAD = "head_position"
+_EXPRESSION = "expression"
+_HEAD = "head_pose"
 _MOTION = "motion_discontinuity"
+_DETAIL = ("blendshapes", "landmarks")
 
 
 class CutError(Exception):
@@ -57,6 +68,7 @@ class Request:
     top_k: int
     outgoing_end: float | None = None
     incoming_start: float | None = None
+    detail: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -149,6 +161,7 @@ def parse_request(data: object, *, need_cut: bool) -> Request:
         top_k=top_k,
         outgoing_end=cut_out,
         incoming_start=cut_in,
+        detail=_detail(data.get("detail")),
     )
 
 
@@ -186,32 +199,45 @@ def apply_visual(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
     return payload
 
 
-def apply_face(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
-    """Add face-region measurements. Does not reorder the audio ranking.
+def apply_expression(
+    payload: dict,
+    frames: np.ndarray,
+    origin: int = 0,
+    detail: tuple[str, ...] = (),
+    compare=None,
+) -> dict:
+    """Add blendshape scores and head pose. Does not reorder the audio ranking.
 
-    `frames[i]` is file frame `origin + i`, uint8 RGB at 320x180. A cut with
-    no face on either side keeps a null face score and says which side.
+    `frames[i]` is file frame `origin + i`, uint8 RGB at 320x180. `detail`
+    names the extra measurements to keep: `blendshapes` and `landmarks`.
+    A cut with no face on either side keeps null scores and says which side.
     """
+    measure = compare or compare_faces
     candidates = [payload.get("best"), *payload.get("alternatives", [])]
-    face_measured = False
-    head_measured = False
+    expression_measured = False
+    pose_measured = False
     for candidate in candidates:
         if candidate is None:
             continue
-        face_ok, head_ok = _fill_face(candidate, frames, origin)
-        face_measured = face_measured or face_ok
-        head_measured = head_measured or head_ok
-    if face_measured:
-        _append_version(payload, "face-1")
-        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _FACE]
-        payload["parameters"]["face"] = FACE_DESCRIPTION
-        payload["parameters"]["face_rank"] = "not used; the audio order is unchanged"
-    if head_measured:
-        _append_version(payload, "head-1")
+        expression_ok, pose_ok = _fill_expression(candidate, frames, origin, detail, measure)
+        expression_measured = expression_measured or expression_ok
+        pose_measured = pose_measured or pose_ok
+    if expression_measured:
+        _append_version(payload, "expression-1")
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _EXPRESSION]
+        payload["parameters"]["expression"] = EXPRESSION_DESCRIPTION
+        payload["parameters"]["expression_rank"] = "not used; the audio order is unchanged"
+        payload["parameters"]["expression_weights"] = "1 for every coefficient"
+        payload["parameters"]["gaze_coefficients"] = list(GAZE)
+        payload["parameters"]["mouth_coefficients"] = list(MOUTH)
+        payload["parameters"]["expression_coefficients"] = list(EXPRESSION)
+    if pose_measured:
+        _append_version(payload, "pose-1")
         payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _HEAD]
-        payload["parameters"]["head"] = HEAD_DESCRIPTION
-        payload["parameters"]["head_smooth_frames"] = HEAD_SMOOTH
+        payload["parameters"]["head"] = POSE_DESCRIPTION
         payload["parameters"]["head_rank"] = "not used; the audio order is unchanged"
+        payload["parameters"]["rotation_reference_deg"] = ROTATION_REFERENCE_DEG
+        payload["parameters"]["translation_reference"] = TRANSLATION_REFERENCE
     return payload
 
 
@@ -521,82 +547,58 @@ def _append_version(payload: dict, token: str) -> None:
         payload["scoring_version"] = payload["scoring_version"] + "+" + token
 
 
-def _fill_face(candidate: dict, frames: np.ndarray, origin: int) -> tuple[bool, bool]:
-    """Whether the recentered face and the head position could be scored."""
+def _fill_expression(
+    candidate: dict, frames: np.ndarray, origin: int, detail: tuple[str, ...], compare
+) -> tuple[bool, bool]:
+    """Whether the blendshapes and the head pose could be scored."""
     out_frame = candidate["outgoing_frame"]
     in_frame = candidate["incoming_frame"]
     picture_out = out_frame - 1
+    candidate["outgoing_picture_frame"] = picture_out if picture_out >= 0 else None
+    candidate["incoming_picture_frame"] = in_frame
     outgoing = _frame_at(frames, origin, picture_out)
     incoming = _frame_at(frames, origin, in_frame)
+    scores = candidate["scores"]
     measurements = candidate["measurements"]
-    face_ok = False
+    _blank_expression(scores, measurements)
     if outgoing is None or incoming is None:
-        candidate["scores"]["face"] = None
-        measurements["face_mean_abs_diff"] = None
-        measurements["face_ssim"] = None
-        measurements["outgoing_face_box"] = None
-        measurements["incoming_face_box"] = None
-        candidate["unmeasured"].append("face")
+        candidate["unmeasured"].append("expression")
+        candidate["unmeasured"].append("head_pose")
+        return False, False
+    stats = compare(outgoing, incoming, detail)
+    for key in ("gaze", "mouth", "expression", "head"):
+        scores[key] = stats[key]
+    measurements["rotation_delta_deg"] = stats["rotation_delta_deg"]
+    measurements["translation_delta"] = stats["translation_delta"]
+    measurements["outgoing_landmark_box"] = stats["outgoing_landmark_box"]
+    measurements["incoming_landmark_box"] = stats["incoming_landmark_box"]
+    if stats.get("blendshapes") is not None:
+        measurements["blendshapes"] = stats["blendshapes"]
+    if stats.get("landmarks") is not None:
+        measurements["landmarks"] = stats["landmarks"]
+    expression_ok = any(stats[key] is not None for key in ("gaze", "mouth", "expression"))
+    pose_ok = stats["head"] is not None
+    if stats["missing"]:
+        sides = ",".join(stats["missing"])
+        candidate["unmeasured"].append(f"expression:{sides}")
+        candidate["unmeasured"].append(f"head_pose:{sides}")
     else:
-        stats = score_face_pair(outgoing, incoming)
-        measurements["outgoing_face_box"] = stats["outgoing_box"]
-        measurements["incoming_face_box"] = stats["incoming_box"]
-        measurements["face_mean_abs_diff"] = stats["mean_abs_diff"]
-        measurements["face_ssim"] = stats["ssim"]
-        candidate["scores"]["face"] = stats["visual"]
-        if stats["missing"]:
-            candidate["unmeasured"].append("face:" + ",".join(stats["missing"]))
-        else:
-            face_ok = True
-    head_ok = _fill_head(candidate, frames, origin, picture_out, in_frame)
-    return face_ok, head_ok
+        if stats["missing_coefficients"]:
+            candidate["unmeasured"].append(
+                "expression:" + ",".join(stats["missing_coefficients"])
+            )
+        if stats["missing_pose"]:
+            candidate["unmeasured"].append("head_pose")
+    return expression_ok, pose_ok
 
 
-def _fill_head(
-    candidate: dict, frames: np.ndarray, origin: int, picture_out: int, picture_in: int
-) -> bool:
-    """Smoothed box shift and the shared-crop difference. Does not rank."""
-    measurements = candidate["measurements"]
-    out_index = picture_out - origin
-    in_index = picture_in - origin
-    if picture_out < 0 or out_index >= len(frames) or in_index < 0 or in_index >= len(frames):
-        _blank_head(measurements)
-        candidate["scores"]["head"] = None
-        candidate["unmeasured"].append("head")
-        return False
-    stats = measure_head(frames, out_index, in_index)
-    for key in (
-        "head_dx",
-        "head_dy",
-        "head_shift",
-        "head_scale",
-        "head_jump",
-        "shared_mean_abs_diff",
-        "shared_ssim",
-    ):
-        measurements[key] = stats[key]
-    measurements["outgoing_head_box"] = stats["outgoing_box"]
-    measurements["incoming_head_box"] = stats["incoming_box"]
-    candidate["scores"]["head"] = stats["shared_visual"]
-    if stats["head_jump"] is None:
-        candidate["unmeasured"].append("head")
-        return False
-    return True
-
-
-def _blank_head(measurements: dict) -> None:
-    for key in (
-        "head_dx",
-        "head_dy",
-        "head_shift",
-        "head_scale",
-        "head_jump",
-        "shared_mean_abs_diff",
-        "shared_ssim",
-        "outgoing_head_box",
-        "incoming_head_box",
-    ):
-        measurements[key] = None
+def _blank_expression(scores: dict, measurements: dict) -> None:
+    for key in ("gaze", "mouth", "expression", "head"):
+        scores[key] = None
+    measurements["rotation_delta_deg"] = None
+    measurements["translation_delta"] = None
+    measurements["outgoing_landmark_box"] = None
+    measurements["incoming_landmark_box"] = None
 
 
 def _frame_at(frames: np.ndarray, origin: int, frame: int) -> np.ndarray | None:
@@ -636,7 +638,7 @@ def _audio_score(louder_db: float, low_db: float, high_db: float) -> float | Non
 
 
 def _payload(source, request, scale, best, alternatives, reason, counted, notes, mode) -> dict:
-    unmeasured = [_VISUAL, _FACE, _HEAD, _MOTION]
+    unmeasured = [_VISUAL, _EXPRESSION, _HEAD, _MOTION]
     version = _tool_version(unmeasured)
     if scale.high_db <= scale.low_db:
         unmeasured.append("audio score could not be normalized")
@@ -654,6 +656,7 @@ def _payload(source, request, scale, best, alternatives, reason, counted, notes,
             "required_removal_s": _as_list(request.required_removal),
             "protected_speech_s": [list(item) for item in request.protected],
             "top_k": request.top_k,
+            "detail": list(request.detail),
             "edge": "10 ms RMS immediately outside the cut",
             "rank": (
                 "quieter louder-edge first; within 1 dB of the quietest, the middle "
@@ -708,6 +711,22 @@ def _require_frame(seconds: float | None, name: str) -> int:
             f"The nearest is frame {nearest} at {frame_seconds(nearest):.6f} s."
         )
     return frame
+
+
+def _detail(value: object) -> tuple[str, ...]:
+    """`blendshapes` and `landmarks` are optional extras on the result."""
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise CutError("detail must be a list of blendshapes and landmarks")
+    unknown = [item for item in value if item not in _DETAIL]
+    if unknown:
+        raise CutError(f"detail has {unknown[0]!r}; use blendshapes or landmarks")
+    seen: list[str] = []
+    for item in value:
+        if item not in seen:
+            seen.append(item)
+    return tuple(seen)
 
 
 def _reject_later_fields(data: dict) -> None:
