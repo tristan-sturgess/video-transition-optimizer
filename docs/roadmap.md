@@ -14,7 +14,7 @@ Transcription is part of this milestone because everything else is built on time
 
 1. **Transcribe.** Produce a word-level transcript with timestamps that keeps filler words and other disfluencies. Save it as a file the agent can read.
 2. **Show the audio.** Give the agent the signal level around a timestamp, so it can see where a sound actually starts and ends. This replaces looking at the volume graph in an editor.
-3. **Refine a cut.** Given the range to remove and how far each cut point may move, find quieter cut points and return a few candidates with their audio measurements (`optimize`). Score one specific cut on request (`evaluate`).
+3. **Refine a cut.** Given the range to remove and how far each cut point may move, find quieter cut points and return a few candidates with their audio measurements (`optimize`), and separately find the closest-looking joins (`match`). Score one specific cut on the audio and the picture together (`evaluate`).
 4. **Preview.** Render a short clip around the cut, with video and audio, so the result can be reviewed.
 5. **Try it on real cuts.** Run a handful of filler words from the samples through the tools and compare the result with cutting at the raw transcript timestamps.
 
@@ -28,7 +28,7 @@ Transcription is part of this milestone because everything else is built on time
 
 ### Not in Milestone 1
 
-- Motion trajectories. Whole-frame difference, blendshape scores (gaze, mouth, expression), and head pose are measured and do not change the rank. A contact sheet in `inspect` is not built yet.
+- Motion trajectories. Whole-frame difference, blendshape scores (gaze, mouth, expression), and head pose are measured. `optimize` does not use them for its rank. `match` orders by a provisional sum of the four face scores. A contact sheet in `inspect` is not built yet.
 - Split audio/video edits
 - Rendering a whole edited video from a list of cuts
 - Automatic editorial planning: the agent choosing what to cut across a whole video without being asked
@@ -40,7 +40,7 @@ Transcription is part of this milestone because everything else is built on time
 1. Run CrisperWhisper 2.0 on one sample. Check that fillers show up, and see how far the word timestamps are from the real sound boundaries. The model choice and the published numbers are in [architecture.md](architecture.md#transcription) and [transcription.md](transcription.md).
 2. Decode a small window of audio precisely and compute the signal level over time.
 3. Decide how to show that to the agent, by trying it.
-4. Implement `optimize` and `evaluate` for audio, with the hard constraints (required removal, protected speech, windows).
+4. `optimize`, `evaluate`, and `match` are built, with the hard constraints (required removal, protected speech, windows).
 5. `preview` is built. It renders one hard cut: two seconds of the kept picture and sound on either side, audio and video on the same frame, H.264 and AAC. Candidate 0 is the best cut. The original is not shown beside the edit.
 6. Collect a handful of real cuts from the samples and compare naive cuts with optimized ones, by score and by ear.
 7. Before expanding the scope, report what was learned: measured speed, the cases where the ranking was wrong, and the next most valuable improvement.
@@ -56,7 +56,7 @@ An agent can take a sample recording, get a transcript with timestamped fillers,
 In rough order. Reorder freely based on what Milestone 1 shows. Each item is described in [cut-optimization.md](cut-optimization.md) or [architecture.md](architecture.md).
 
 1. **Whole-video render.** Apply a list of chosen cuts to a full recording with FFmpeg trim and concat, keeping the source and the edit list so every edit can be undone and rendered again. Pull this forward as soon as single cuts are good enough to want a full edit.
-2. **Basic video scoring.** Downscaled frame difference and SSIM around the join are in `evaluate` and `optimize`, along with gaze, mouth, expression, and head pose. Still to do: a contact sheet of frames in `inspect`.
+2. **Basic video scoring.** Downscaled frame difference and SSIM are in `evaluate`, `optimize`, and `match`, along with gaze, mouth, expression, and head pose. `match` orders by a provisional sum of the four face scores. Still to do: a contact sheet of frames in `inspect`, and a picture order checked against the hand-made cuts.
 3. **Perceptual improvements.** Motion-aware scoring, and tuning the blendshape weights and the pose references against human preferences. Voice activity detection, protected phoneme boundaries, and a limited set of audio fades.
 4. **Split edits.** Jointly optimized separate audio and video cut points for removals within one source. Reports the agent can read that state the exact timeline mapping.
 5. **Splicing takes together.** The agent picks the best version of each section from several takes of the same material, and the tools find the best points to cut between them. See [the workflow](architecture.md#splicing-takes-together-later). Testing this needs sample recordings with more than one take of the same video.
@@ -76,9 +76,11 @@ Add each case when the feature it tests exists.
 
 Milestone 1:
 
-- A filler word with a silent gap around it: the candidate moves to a quieter join.
+- A filler word with a silent gap around it: the audio candidate moves to a quieter join.
 - A word timestamp that is 100 to 300 ms off: the search finds the real acoustic boundary.
 - Contradictory windows or a broken source: a structured error comes back, never a made-up low score.
+- A window where the quietest audio and the closest picture are different pairs: each command returns its own ranking.
+- A frame with no detectable face: the pair is returned with that side named and the scores left empty.
 
 Later:
 

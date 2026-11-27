@@ -111,13 +111,27 @@ def _run(argv: list[str] | None) -> int:
         help="Search the windows for quieter cut points.",
         description=(
             "Search the outgoing and incoming windows for frame-aligned cuts and "
-            "return the quietest ones. A loud cut is still returned when it is "
-            "the best one the constraints allow. The picture difference is "
-            "reported and does not change the order. The score does not accept "
-            "or reject the edit."
+            "return the quietest ones. The result also lists every frame the "
+            "search considered and the level at its edge. A loud cut is still "
+            "returned when it is the best one the constraints allow. The picture "
+            "difference is reported on those cuts and does not change the order. "
+            "The score does not accept or reject the edit."
         ),
     )
     _add_request_arguments(optimize)
+    match = sub.add_parser(
+        "match",
+        help="Search the windows for the closest-looking joins.",
+        description=(
+            "Search the outgoing and incoming windows for frame-aligned cuts and "
+            "return the closest-looking ones. The order is a provisional sum of "
+            "the gaze, mouth, expression, and head scores. The whole-frame score "
+            "is reported and is not part of that order. The search does not read "
+            "the audio. A pair whose face could not be read is still returned, "
+            "with the missing side named. Nothing here accepts or rejects the edit."
+        ),
+    )
+    _add_request_arguments(match)
     preview = sub.add_parser(
         "preview",
         help="Render a short clip of one cut so a person can watch and hear the join.",
@@ -155,6 +169,9 @@ def _run(argv: list[str] | None) -> int:
         return 0
     if args.command in ("evaluate", "optimize"):
         _cut(args)
+        return 0
+    if args.command == "match":
+        _match(args)
         return 0
     if args.command == "preview":
         _preview(args)
@@ -267,6 +284,82 @@ def _attach_expression(
         apply_expression(payload, frames, 0, detail)
     except MediaError as exc:
         payload["analysis"]["notes"].append(f"expression could not be measured: {exc}")
+
+
+def _match(args: argparse.Namespace) -> None:
+    from video_transition.cuts import frame_limit, frames_needed, match, parse_request
+    from video_transition.expression import FACE_HEIGHT, FACE_WIDTH
+    from video_transition.frames import read_downscaled_video
+
+    request_path = Path(args.request)
+    try:
+        data = json.loads(request_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise CutError(f"could not read the request {request_path}: {exc}") from exc
+    if not isinstance(data, dict) or "source" not in data:
+        raise CutError("the request needs a source file")
+    source = Path(data["source"])
+    output = Path(args.output)
+    assert_output_safe(source, output)
+    info = probe_file(source)
+    if info.video is None:
+        raise CutError(f"{source} has no video stream, so there is no picture to compare")
+    request = parse_request(data, need_cut=False)
+    source_info = {
+        "path": info.path.resolve().as_posix(),
+        "duration_seconds": round(info.duration_seconds, 3),
+        "sample_rate": info.sample_rate,
+        "channels": info.channels,
+        "frame_rate": 24,
+        "video": True,
+    }
+    notes: list[str] = []
+    visual = None
+    faces = None
+    through = frames_needed(request, info.duration_seconds)
+    if through is not None:
+        try:
+            visual = read_downscaled_video(source, through)
+        except MediaError as exc:
+            notes.append(f"visual frames could not be read: {exc}")
+        try:
+            faces = read_downscaled_video(source, through, width=FACE_WIDTH, height=FACE_HEIGHT)
+        except MediaError as exc:
+            notes.append(f"expression frames could not be read: {exc}")
+    payload = match(
+        request,
+        source_info,
+        info.duration_seconds,
+        visual,
+        faces,
+        limit=frame_limit(info.duration_seconds),
+    )
+    for note in notes:
+        if note not in payload["analysis"]["notes"]:
+            payload["analysis"]["notes"].append(note)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(_match_summary(payload), file=sys.stderr)
+
+
+def _match_summary(payload: dict) -> str:
+    reason = payload["infeasible"]
+    if reason:
+        return f"No feasible cut: {reason}"
+    best = payload["best"]
+    returned = payload["analysis"]["returned"]
+    parts = []
+    for name in ("gaze", "mouth", "expression", "head", "visual"):
+        value = best["scores"].get(name)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            parts.append(f"{name} {value:.3f}")
+        else:
+            parts.append(f"{name} unmeasured")
+    return (
+        f"{returned} candidate{'s' if returned != 1 else ''}. "
+        f"First in the picture order {best['outgoing_end_s']:.3f}s .. "
+        f"{best['incoming_start_s']:.3f}s, {', '.join(parts)}."
+    )
 
 
 def _cut_summary(payload: dict) -> str:

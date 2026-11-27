@@ -3,7 +3,8 @@
 MediaPipe Face Landmarker reads the two frames that meet. Blendshape deltas
 become three scores: gaze, mouth, and the rest of the expression. The face
 transformation matrix becomes the head score. None of them change the audio
-rank.
+rank. The picture search orders by a provisional sum of the four scores.
+That sum is not computed here.
 
 The model file is downloaded on first use into the user cache, outside this
 repository and outside samples/.
@@ -194,46 +195,55 @@ def compare_faces(
     """Scores for two 320x180 RGB frames. Missing faces stay null."""
     _check_frame(outgoing)
     _check_frame(incoming)
-    out_face = _read_face(outgoing)
-    in_face = _read_face(incoming)
+    return score_faces(_read_face(outgoing), _read_face(incoming), detail)
+
+
+def score_faces(
+    outgoing: dict | None, incoming: dict | None, detail: tuple[str, ...] = ()
+) -> dict:
+    """Same scores as `compare_faces`, from faces `_read_face` already returned.
+
+    `None` means that frame had no face. A delta is the incoming value minus
+    the outgoing value.
+    """
     result = _empty()
     missing = []
-    if out_face is None:
+    if outgoing is None:
         missing.append("outgoing")
-    if in_face is None:
+    if incoming is None:
         missing.append("incoming")
-    if out_face is not None:
-        result["outgoing_landmark_box"] = out_face["box"]
-    if in_face is not None:
-        result["incoming_landmark_box"] = in_face["box"]
+    if outgoing is not None:
+        result["outgoing_landmark_box"] = outgoing["box"]
+    if incoming is not None:
+        result["incoming_landmark_box"] = incoming["box"]
     if missing:
         result["missing"] = missing
         return result
-    assert out_face is not None and in_face is not None
+    assert outgoing is not None and incoming is not None
     deltas = {
-        name: in_face["blendshapes"][name] - out_face["blendshapes"][name]
+        name: incoming["blendshapes"][name] - outgoing["blendshapes"][name]
         for name in COEFFICIENTS
-        if name in out_face["blendshapes"] and name in in_face["blendshapes"]
+        if name in outgoing["blendshapes"] and name in incoming["blendshapes"]
     }
     absent = [name for name in COEFFICIENTS if name not in deltas]
     result["missing_coefficients"] = absent
     result["gaze"] = group_score(deltas, GAZE)
     result["mouth"] = group_score(deltas, MOUTH)
     result["expression"] = group_score(deltas, EXPRESSION)
-    if out_face["matrix"] is not None and in_face["matrix"] is not None:
-        result.update(pose_delta(out_face["matrix"], in_face["matrix"]))
+    if outgoing["matrix"] is not None and incoming["matrix"] is not None:
+        result.update(pose_delta(outgoing["matrix"], incoming["matrix"]))
     else:
         result["missing_pose"] = True
     if "blendshapes" in detail:
         result["blendshapes"] = {
-            "outgoing": _round_map(out_face["blendshapes"]),
-            "incoming": _round_map(in_face["blendshapes"]),
+            "outgoing": _round_map(outgoing["blendshapes"]),
+            "incoming": _round_map(incoming["blendshapes"]),
             "deltas": _round_map(deltas),
         }
     if "landmarks" in detail:
         result["landmarks"] = {
-            "outgoing": out_face["landmarks"],
-            "incoming": in_face["landmarks"],
+            "outgoing": outgoing["landmarks"],
+            "incoming": incoming["landmarks"],
         }
     return result
 

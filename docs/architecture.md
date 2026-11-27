@@ -40,8 +40,9 @@ Command names are illustrative.
 | Tool | Purpose | When |
 | --- | --- | --- |
 | `transcribe` | Word-level transcript with timestamps, keeping filler words and other disfluencies | Milestone 1 |
-| `evaluate` | Score one specific cut exactly. Reports whole-frame and face-region difference beside the audio score. | Milestone 1. Built. Audio ranks. |
-| `optimize` | Search the permitted windows and return ranked candidate cuts. Picture and face numbers are reported and do not change the order. | Milestone 1. Built. The agent still chooses whether to cut. |
+| `evaluate` | Score one specific cut exactly. Reports the audio score and the whole-frame and face scores together. | Milestone 1. Built. |
+| `optimize` | Search the permitted windows and return the quietest cuts. Picture numbers on those cuts do not change the order. The result also lists every frame the search considered, with the level at its edge. | Milestone 1. Built. The agent still chooses whether to cut. |
+| `match` | Search the same windows and return the closest-looking joins. The order is a provisional sum of gaze, mouth, expression, and head. The whole-frame score is reported and is not part of that order. The search does not read the audio. | Milestone 1. Built. The agent still chooses whether to cut. |
 | `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). A contact sheet of the frames before and after a join is still to do. The review page shows those two frames to a person; it is not `inspect`. | Milestone 1 for audio. |
 | `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points. | Milestone 1. Built. Two seconds of the kept picture and sound on either side of a hard cut. H.264 (ultrafast, CRF 18) and AAC. Candidate 0 is the best cut. The original is not shown beside the edit. |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
@@ -50,6 +51,7 @@ Command names are illustrative.
 video-transition transcribe recording.mp4 --output transcript.json
 video-transition evaluate --request evaluate.json --output scored.json
 video-transition optimize --request request.json --output candidates.json
+video-transition match --request request.json --output picture.json
 video-transition inspect recording.mp4 --transcript transcript.json --start 10.6 --end 11.6 --image view.png --table
 video-transition preview --analysis candidates.json --candidate 0 --output preview.mp4
 ```
@@ -64,7 +66,7 @@ This is the first workflow and the only one in Milestone 1.
 
 1. The transcript supplies the words and their approximate times.
 2. The agent picks the material to remove. It states which speech must be protected and how far each cut point may move.
-3. `optimize` ranks the possible joins between the material before the removal and the material after it.
+3. `optimize` ranks the possible joins by the audio. `match` ranks the same joins by the picture. The two results are separate.
 4. The agent chooses whether to cut and which candidate to use.
 5. The renderer applies the decision.
 
@@ -74,7 +76,7 @@ Given several takes of the same material, the agent picks the best version of ea
 
 1. Every take is transcribed.
 2. The agent compares the transcripts, matches up the sections across takes, and chooses which take to use for each section.
-3. For each change of take, the agent gives approximate handoff points in the outgoing take and the incoming take. `optimize` searches around them for the best join.
+3. For each change of take, the agent gives approximate handoff points in the outgoing take and the incoming take. `optimize` searches around them for the quietest join, and `match` for the closest picture.
 4. The agent decides which joins to use, and the renderer assembles the result.
 
 Most of this is already covered by the design. The optimizer takes its outgoing and incoming media separately, so a join between two files is the same operation as a removal within one. Matching sections across takes is editorial work the agent does from the transcripts, and needs no new tool.
@@ -179,7 +181,7 @@ Whether an agent can pick good cut points from these views has not been tested y
 
 ## Building blocks
 
-Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels, Matplotlib for the `inspect` image, and MediaPipe Face Landmarker for expression and head pose. The landmarker model is downloaded on first use. OpenCV comes in with MediaPipe. `scripts/probe_faces.py` still counts Haar hits. `evaluate` and `optimize` do not.
+Candidates, not requirements. Add each one when a task needs it. In use so far: NumPy for the audio levels, Matplotlib for the `inspect` image, and MediaPipe Face Landmarker for expression and head pose. The landmarker model is downloaded on first use. OpenCV comes in with MediaPipe. `scripts/probe_faces.py` still counts Haar hits. `evaluate`, `optimize`, and `match` do not.
 
 | Need | Candidates |
 | --- | --- |
@@ -199,6 +201,7 @@ None of these needs an answer today. Each has a point at which it will, and a cu
 | --- | --- | --- |
 | Whether audio cut points can sit between video frames | No. Milestone 1 cuts audio and video on the same frame-aligned points. `evaluate` rejects a time that is not a frame boundary. | If steps of one frame (42 ms) prove too coarse for clean audio |
 | Audio fades at the join | None. Milestone 1 returns a hard cut. | When clicks are audible in previews |
-| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Within 1 dB of the quietest edge, the rank uses the middle of that run. Whole-frame difference and SSIM are reported raw (`scores.visual` is 1 − SSIM). Gaze, mouth, and expression are `1 - exp(-sum(weight × delta²))` with every blendshape weight at 1. Head pose uses a 15° rotation reference and a translation reference of 3.5, both taken from the largest one-second moves in the fixture clips. None of them are weighted into the rank. Calibration against human judgments is still open. | When there are enough real cuts to compare against |
+| Score weights and normalization | The audio score is fixed: the louder 10 ms edge, scaled between the file's 10th and 90th percentile levels, plus the raw dB. Within 1 dB of the quietest edge, the rank uses the middle of that run. Whole-frame difference and SSIM are reported raw (`scores.visual` is 1 − SSIM). Gaze, mouth, and expression are `1 - exp(-sum(weight × delta²))` with every blendshape weight at 1. Head pose uses a 15° rotation reference and a translation reference of 3.5, both taken from the largest one-second moves in the fixture clips. None of them are weighted into the `optimize` rank. | When there are enough real cuts to compare against |
+| How gaze, mouth, expression, and head become one order | `match` orders by their plain sum, lowest first. The sum is not reported as a score. A pair missing any of the four sorts after every pair that has all four, and is still returned. | Revisit when the baseline of hand-made cuts is in |
 | Variable frame rate and other formats | Assume the sample format, verify it, fail clearly | When a source that differs turns up |
 | Frame size for the landmarker | 320×180. The landmark model samples a 256×256 crop from the image it is given, and at this size that crop is enlarged. A larger decode would keep more detail and cost more time and memory. The whole-frame score stays at 160×90. | When a real cut shows the expression scores missing a change that a larger frame would catch, and the extra decode cost is known |

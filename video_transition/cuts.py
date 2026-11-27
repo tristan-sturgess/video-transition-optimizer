@@ -1,14 +1,13 @@
 """Score and search for a cut inside one recording.
 
-Cuts fall on a shared frame boundary. The search ranks those boundaries by the
-audio level. A quieter edge ranks first. The score does not decide whether the
-cut should be used: a loud but feasible cut is still returned.
+Cuts fall on a shared frame boundary. `optimize` ranks those boundaries by
+the audio level. A quieter edge ranks first. `match` ranks the same
+boundaries by the picture and does not read the audio. Its order is a
+provisional sum of the four face scores. `evaluate` scores one pair on both.
 
-When downscaled frames are supplied, each returned cut also reports how
-different the two frames at the join are: the whole frame, the face
-blendshapes, and the head pose. Those numbers are not part of the rank.
-Motion is not measured. A measurement that could not be made is listed
-instead of filled in.
+The score does not decide whether the cut should be used: a poor but feasible
+cut is still returned. Motion is not measured. A measurement that could not
+be made is listed instead of filled in.
 """
 
 from __future__ import annotations
@@ -29,6 +28,7 @@ from video_transition.expression import (
     ROTATION_REFERENCE_DEG,
     TRANSLATION_REFERENCE,
     compare_faces,
+    score_faces,
 )
 from video_transition.frames import VISUAL_DESCRIPTION, compare_frames
 from video_transition.levels import HOP_SAMPLES, rms_per_hop, to_db
@@ -44,6 +44,15 @@ VISUAL_VERSION = "frame-1"
 # Returned cuts are at least this many frames apart, so a flat quiet region
 # does not come back as several copies of one cut.
 DIVERSITY_FRAMES = 3
+# The picture search orders by this rule. The sum is not a score.
+ORDER_LABEL = "provisional"
+ORDER_RULE = (
+    "provisional sum of gaze, mouth, expression, and head; not a score; "
+    "lower first; a pair missing any of the four sorts after every pair "
+    "that has all four; then the earlier outgoing frame, then the earlier "
+    "incoming frame. The whole-frame score is not part of this order."
+)
+PICTURE_VERSION = "picture-1"
 _TIME_EPS = 1e-6
 # Half a sample. A time this close to a frame boundary is that frame.
 _FRAME_TOLERANCE = 0.5 / SAMPLE_RATE
@@ -59,6 +68,21 @@ class CutError(Exception):
     """The request is not usable. No score was invented for it."""
 
 
+def face_sum(scores: dict) -> float | None:
+    """Sum of gaze, mouth, expression, and head.
+
+    Provisional order key for the picture search. Not a score, and not
+    meaningful on its own. None when any of the four is missing.
+    """
+    total = 0.0
+    for name in ("gaze", "mouth", "expression", "head"):
+        value = scores.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        total += float(value)
+    return total
+
+
 @dataclass(frozen=True)
 class Request:
     outgoing_window: tuple[float, float] | None
@@ -69,6 +93,8 @@ class Request:
     outgoing_end: float | None = None
     incoming_start: float | None = None
     detail: tuple[str, ...] = ()
+    outgoing_frames: tuple[int, ...] | None = None
+    incoming_frames: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -162,19 +188,32 @@ def parse_request(data: object, *, need_cut: bool) -> Request:
         outgoing_end=cut_out,
         incoming_start=cut_in,
         detail=_detail(data.get("detail")),
+        outgoing_frames=_frame_list(data.get("outgoing_frames"), "outgoing_frames"),
+        incoming_frames=_frame_list(data.get("incoming_frames"), "incoming_frames"),
     )
 
 
 def optimize(samples: np.ndarray, duration_s: float, request: Request, source: dict) -> dict:
-    """Search the windows and return the quietest diverse cuts."""
+    """Search the windows and return the quietest diverse cuts.
+
+    Frame lists on the request are ignored. The picture search is what reads them.
+    """
     edges, scale, limit, notes = _prepare(samples, duration_s)
     pairs, reason, counted = _feasible_pairs(request, limit, notes)
     if reason is not None:
-        return _payload(source, request, scale, None, [], reason, counted, notes, "brute_force")
-    ranked = _order_pairs(pairs, edges)
-    chosen = _diverse(ranked, request.top_k)
-    best, alternatives = _pack(chosen, edges, scale)
-    return _payload(source, request, scale, best, alternatives, None, counted, notes, "brute_force")
+        payload = _payload(source, request, scale, None, [], reason, counted, notes, "brute_force")
+    else:
+        ranked = _order_pairs(pairs, edges)
+        chosen = _diverse(ranked, request.top_k)
+        best, alternatives = _pack(chosen, edges, scale)
+        payload = _payload(
+            source, request, scale, best, alternatives, None, counted, notes, "brute_force"
+        )
+    payload["considered"] = _considered(pairs, edges)
+    payload["parameters"]["considered_edge"] = (
+        "10 ms RMS before each outgoing frame and after each incoming frame in considered"
+    )
+    return payload
 
 
 def apply_visual(payload: dict, frames: np.ndarray, origin: int = 0) -> dict:
@@ -251,6 +290,83 @@ def evaluate(samples: np.ndarray, duration_s: float, request: Request, source: d
         return _payload(source, request, scale, None, [], reason, 0, notes, "exact")
     best, _ = _pack([(out_frame, in_frame)], edges, scale)
     return _payload(source, request, scale, best, [], None, 1, notes, "exact")
+
+
+def frame_limit(duration_s: float) -> int:
+    """Last frame index the duration can contain.
+
+    This is the time-based end `optimize` uses. The audio-sample end can be
+    one frame earlier at the very end of a file. Windows in the middle of a
+    recording are not affected.
+    """
+    if not _is_time(duration_s) or duration_s < 0:
+        raise CutError(f"duration {duration_s} is not a length of the file")
+    return math.floor((duration_s + 1e-3) * FRAME_RATE)
+
+
+def frames_needed(request: Request, duration_s: float) -> int | None:
+    """Highest picture frame the picture search has to read.
+
+    None when the constraints and frame lists leave no pair. Frame `f` of
+    the file is what a decoder returns for index `f`.
+    """
+    pairs, reason, _, _ = _search_pairs(request, frame_limit(duration_s))
+    if reason is not None or not pairs:
+        return None
+    needed = [in_frame for _, in_frame in pairs]
+    needed.extend(out_frame - 1 for out_frame, _ in pairs if out_frame > 0)
+    return max(needed)
+
+
+def match(
+    request: Request,
+    source: dict,
+    duration_s: float,
+    visual_frames: np.ndarray | None = None,
+    face_frames: np.ndarray | None = None,
+    *,
+    compare_face=None,
+    limit: int | None = None,
+) -> dict:
+    """Search the windows and return the closest-looking diverse cuts.
+
+    Does not read the audio. `visual_frames[i]` is file frame `i` at 160x90.
+    `face_frames[i]` is file frame `i` at 320x180. Each face frame is read
+    once. The order is `face_sum`, which is provisional and is not stored
+    as a score. A pair with no face keeps null scores and is still returned.
+    """
+    if limit is None:
+        limit = frame_limit(duration_s)
+    pairs, reason, counted, notes = _search_pairs(request, limit)
+    if reason is not None:
+        return _picture_payload(source, request, None, [], reason, counted, notes, 0)
+    reader = None
+    if face_frames is not None and compare_face is None:
+        reader = _face_reader(face_frames)
+    scored = [
+        (
+            pair,
+            _score_picture(
+                pair, visual_frames, face_frames, request.detail, compare_face, reader
+            ),
+        )
+        for pair in pairs
+    ]
+    scored.sort(key=_picture_key)
+    chosen = _diverse([pair for pair, _ in scored], request.top_k)
+    by_pair = {pair: candidate for pair, candidate in scored}
+    packed = [by_pair[pair] for pair in chosen]
+    best, alternatives = (packed[0], packed[1:]) if packed else (None, [])
+    picture_frames = _picture_frame_count(pairs)
+    payload = _picture_payload(
+        source, request, best, alternatives, None, counted, notes, picture_frames
+    )
+    _mark_picture_measurements(payload)
+    if packed and not any(face_sum(item["scores"]) is not None for item in packed):
+        payload["analysis"]["notes"].append(
+            "no face score was measured, so this order is the earlier frame"
+        )
+    return payload
 
 
 def _prepare(samples: np.ndarray, duration_s: float):
@@ -341,6 +457,52 @@ def _feasible_pairs(
             return [], "every candidate cuts into protected speech", 0
         return [], "no candidate removes time inside the windows", 0
     return pairs, None, len(pairs)
+
+
+def _search_pairs(
+    request: Request, limit: int
+) -> tuple[list[tuple[int, int]], str | None, int, list[str]]:
+    """Feasible pairs after the hard constraints and any frame lists.
+
+    The lists can only remove frames. A listed frame the constraints reject
+    stays rejected.
+    """
+    notes: list[str] = []
+    pairs, reason, _counted = _feasible_pairs(request, limit, notes)
+    if reason is not None:
+        return [], reason, 0, notes
+    kept, dropped_notes = _restrict_pairs(pairs, request)
+    notes.extend(dropped_notes)
+    if not kept:
+        return [], "no candidate remains inside the given frame lists", 0, notes
+    return kept, None, len(kept), notes
+
+
+def _restrict_pairs(
+    pairs: list[tuple[int, int]], request: Request
+) -> tuple[list[tuple[int, int]], list[str]]:
+    notes: list[str] = []
+    if request.outgoing_frames is None and request.incoming_frames is None:
+        return pairs, notes
+    kept = pairs
+    if request.outgoing_frames is not None:
+        allowed = set(request.outgoing_frames)
+        notes.extend(_outside_list(request.outgoing_frames, {pair[0] for pair in pairs}, "outgoing"))
+        kept = [pair for pair in kept if pair[0] in allowed]
+    if request.incoming_frames is not None:
+        allowed = set(request.incoming_frames)
+        notes.extend(_outside_list(request.incoming_frames, {pair[1] for pair in pairs}, "incoming"))
+        kept = [pair for pair in kept if pair[1] in allowed]
+    return kept, notes
+
+
+def _outside_list(listed: tuple[int, ...], feasible: set[int], side: str) -> list[str]:
+    count = sum(1 for frame in listed if frame not in feasible)
+    if count == 0:
+        return []
+    if count == 1:
+        return [f"1 {side} frame is not among the frames the constraints allow"]
+    return [f"{count} {side} frames are not among the frames the constraints allow"]
 
 
 def _cut_violation(out_frame: int, in_frame: int, request: Request, limit: int) -> str | None:
@@ -558,14 +720,18 @@ def _fill_expression(
     candidate["incoming_picture_frame"] = in_frame
     outgoing = _frame_at(frames, origin, picture_out)
     incoming = _frame_at(frames, origin, in_frame)
-    scores = candidate["scores"]
-    measurements = candidate["measurements"]
-    _blank_expression(scores, measurements)
+    _blank_expression(candidate["scores"], candidate["measurements"])
     if outgoing is None or incoming is None:
         candidate["unmeasured"].append("expression")
         candidate["unmeasured"].append("head_pose")
         return False, False
-    stats = compare(outgoing, incoming, detail)
+    return _write_face(candidate, compare(outgoing, incoming, detail))
+
+
+def _write_face(candidate: dict, stats: dict) -> tuple[bool, bool]:
+    """Copy one face comparison onto a candidate. Same fields `evaluate` writes."""
+    scores = candidate["scores"]
+    measurements = candidate["measurements"]
     for key in ("gaze", "mouth", "expression", "head"):
         scores[key] = stats[key]
     measurements["rotation_delta_deg"] = stats["rotation_delta_deg"]
@@ -590,6 +756,206 @@ def _fill_expression(
         if stats["missing_pose"]:
             candidate["unmeasured"].append("head_pose")
     return expression_ok, pose_ok
+
+
+def _score_picture(
+    pair: tuple[int, int],
+    visual_frames: np.ndarray | None,
+    face_frames: np.ndarray | None,
+    detail: tuple[str, ...],
+    compare_face,
+    reader,
+) -> dict:
+    candidate = _picture_shell(pair[0], pair[1])
+    if visual_frames is None:
+        _blank_visual(candidate)
+    else:
+        _fill_visual(candidate, visual_frames, 0)
+    _blank_expression(candidate["scores"], candidate["measurements"])
+    _fill_picture_face(candidate, face_frames, detail, compare_face, reader)
+    return candidate
+
+
+def _picture_shell(out_frame: int, in_frame: int) -> dict:
+    return {
+        "outgoing_end_s": round(frame_seconds(out_frame), 6),
+        "incoming_start_s": round(frame_seconds(in_frame), 6),
+        "outgoing_frame": out_frame,
+        "incoming_frame": in_frame,
+        "outgoing_sample": frame_sample(out_frame),
+        "incoming_sample": frame_sample(in_frame),
+        "removed_duration_s": round(frame_seconds(in_frame - out_frame), 6),
+        "scores": {},
+        "measurements": {},
+        "warnings": [],
+        "unmeasured": [],
+    }
+
+
+def _blank_visual(candidate: dict) -> None:
+    picture_out = candidate["outgoing_frame"] - 1
+    candidate["outgoing_picture_frame"] = picture_out if picture_out >= 0 else None
+    candidate["incoming_picture_frame"] = candidate["incoming_frame"]
+    candidate["scores"]["visual"] = None
+    candidate["measurements"]["mean_abs_diff"] = None
+    candidate["measurements"]["ssim"] = None
+    candidate["unmeasured"].append("visual")
+
+
+def _fill_picture_face(candidate, face_frames, detail: tuple[str, ...], compare_face, reader) -> None:
+    picture_out = candidate["outgoing_picture_frame"]
+    incoming_frame = candidate["incoming_frame"]
+    outgoing = None
+    incoming = None
+    if face_frames is not None:
+        if picture_out is not None:
+            outgoing = _frame_at(face_frames, 0, picture_out)
+        incoming = _frame_at(face_frames, 0, incoming_frame)
+    if outgoing is None or incoming is None:
+        candidate["unmeasured"].append("expression")
+        candidate["unmeasured"].append("head_pose")
+        return
+    if compare_face is not None:
+        stats = compare_face(outgoing, incoming, detail)
+    else:
+        stats = score_faces(reader(picture_out), reader(incoming_frame), detail)
+    _write_face(candidate, stats)
+
+
+def _face_reader(face_frames: np.ndarray):
+    """Read each face frame once. The closure does not outlive this search."""
+    from video_transition.expression import _check_frame, _read_face
+
+    stored: dict[int, dict | None] = {}
+
+    def read(frame: int) -> dict | None:
+        if frame not in stored:
+            image = _frame_at(face_frames, 0, frame)
+            if image is None:
+                stored[frame] = None
+            else:
+                _check_frame(image)
+                stored[frame] = _read_face(image)
+        return stored[frame]
+
+    return read
+
+
+def _picture_key(item: tuple[tuple[int, int], dict]) -> tuple:
+    pair, candidate = item
+    total = face_sum(candidate["scores"])
+    if total is None:
+        return (1, 0.0, pair[0], pair[1])
+    return (0, total, pair[0], pair[1])
+
+
+def _picture_frame_count(pairs: list[tuple[int, int]]) -> int:
+    needed = {in_frame for _, in_frame in pairs}
+    needed.update(out_frame - 1 for out_frame, _ in pairs if out_frame > 0)
+    return len(needed)
+
+
+def _picture_payload(source, request, best, alternatives, reason, counted, notes, picture_frames) -> dict:
+    unmeasured = ["audio", _VISUAL, _EXPRESSION, _HEAD, _MOTION]
+    version = _tool_version(unmeasured)
+    return {
+        "tool": "video-transition",
+        "tool_version": version,
+        "scoring_version": PICTURE_VERSION,
+        "timebase": "source_seconds",
+        "score_scale": "provisional_0_to_1_lower_is_better",
+        "confidence": "uncalibrated",
+        "order": ORDER_LABEL,
+        "source": source,
+        "parameters": {
+            "outgoing_window_s": _as_list(request.outgoing_window),
+            "incoming_window_s": _as_list(request.incoming_window),
+            "required_removal_s": _as_list(request.required_removal),
+            "protected_speech_s": [list(item) for item in request.protected],
+            "top_k": request.top_k,
+            "detail": list(request.detail),
+            "outgoing_frames": None if request.outgoing_frames is None else list(request.outgoing_frames),
+            "incoming_frames": None if request.incoming_frames is None else list(request.incoming_frames),
+            "audio": "not read",
+            "rank": ORDER_RULE,
+            "diversity_frames": DIVERSITY_FRAMES,
+        },
+        "best": best,
+        "alternatives": alternatives,
+        "infeasible": reason,
+        "unmeasured": unmeasured,
+        "analysis": {
+            "mode": "brute_force",
+            "feasible_pairs": counted,
+            "returned": (0 if best is None else 1 + len(alternatives)),
+            "picture_frames": picture_frames,
+            "notes": notes,
+        },
+    }
+
+
+def _mark_picture_measurements(payload: dict) -> None:
+    """Record which picture measurements were actually made. Does not reorder."""
+    candidates = [payload.get("best"), *payload.get("alternatives", [])]
+    visual = False
+    expression = False
+    pose = False
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        if candidate["scores"].get("visual") is not None:
+            visual = True
+        if any(candidate["scores"].get(name) is not None for name in ("gaze", "mouth", "expression")):
+            expression = True
+        if candidate["scores"].get("head") is not None:
+            pose = True
+    if visual:
+        payload["scoring_version"] += "+frame-1"
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _VISUAL]
+        payload["parameters"]["visual"] = _without_rank_note(VISUAL_DESCRIPTION)
+    if expression:
+        payload["scoring_version"] += "+expression-1"
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _EXPRESSION]
+        payload["parameters"]["expression"] = _without_rank_note(EXPRESSION_DESCRIPTION)
+        payload["parameters"]["expression_weights"] = "1 for every coefficient"
+        payload["parameters"]["gaze_coefficients"] = list(GAZE)
+        payload["parameters"]["mouth_coefficients"] = list(MOUTH)
+        payload["parameters"]["expression_coefficients"] = list(EXPRESSION)
+    if pose:
+        payload["scoring_version"] += "+pose-1"
+        payload["unmeasured"] = [item for item in payload["unmeasured"] if item != _HEAD]
+        payload["parameters"]["head"] = _without_rank_note(POSE_DESCRIPTION)
+        payload["parameters"]["rotation_reference_deg"] = ROTATION_REFERENCE_DEG
+        payload["parameters"]["translation_reference"] = TRANSLATION_REFERENCE
+
+
+def _without_rank_note(text: str) -> str:
+    return text.replace("; not used for rank", "")
+
+
+def _considered(pairs: list[tuple[int, int]], edges: _Edges) -> dict:
+    """Every frame that appears in a feasible pair, with its edge level."""
+    outgoing = sorted({out_frame for out_frame, _ in pairs})
+    incoming = sorted({in_frame for _, in_frame in pairs})
+    return {
+        "outgoing": [_level_entry(frame, float(edges.before[frame])) for frame in outgoing],
+        "incoming": [_level_entry(frame, float(edges.after[frame])) for frame in incoming],
+    }
+
+
+def _level_entry(frame: int, db: float) -> dict:
+    entry: dict = {
+        "frame": frame,
+        "time_s": round(frame_seconds(frame), 6),
+        "edge_db": None,
+    }
+    if math.isnan(db):
+        entry["unmeasured"] = True
+    elif math.isinf(db) and db < 0:
+        entry["silence"] = True
+    else:
+        entry["edge_db"] = round(db, 2)
+    return entry
 
 
 def _blank_expression(scores: dict, measurements: dict) -> None:
@@ -711,6 +1077,37 @@ def _require_frame(seconds: float | None, name: str) -> int:
             f"The nearest is frame {nearest} at {frame_seconds(nearest):.6f} s."
         )
     return frame
+
+
+def _frame_list(value: object, name: str) -> tuple[int, ...] | None:
+    """Frame numbers, or objects with a `frame` field. Other fields are ignored.
+
+    `None` means no list. An empty list means no frame on that side is searched.
+    Duplicates are kept once, in the order they appear.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise CutError(f"{name} must be a list of frames")
+    frames: list[int] = []
+    seen: set[int] = set()
+    for item in value:
+        frame = _frame_number(item, name)
+        if frame not in seen:
+            seen.add(frame)
+            frames.append(frame)
+    return tuple(frames)
+
+
+def _frame_number(item: object, name: str) -> int:
+    raw = item
+    if isinstance(item, dict):
+        if "frame" not in item:
+            raise CutError(f"{name} has an entry with no frame")
+        raw = item["frame"]
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+        raise CutError(f"{name} has a frame that is not a whole number starting at 0")
+    return raw
 
 
 def _detail(value: object) -> tuple[str, ...]:

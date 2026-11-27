@@ -3,8 +3,8 @@
 The picture score looks at the two frames a viewer would see meet: the last
 frame that stays before the outgoing cut, and the first frame that stays at
 the incoming cut. Both are the whole frame, scaled down. Nothing here looks
-for a face. The numbers are reported beside the audio score and do not change
-the ranking.
+for a face. The audio search reports the numbers and does not change its
+ranking. The picture search reports the same numbers and does not order by them.
 """
 
 from __future__ import annotations
