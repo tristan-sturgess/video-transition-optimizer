@@ -1,8 +1,10 @@
 """Write an HTML review of one fixture clip under out/review/<id>/.
 
 The page plays two seconds on either side of the best cut, once uncut and
-once with that cut applied. The level chart covers that same stretch. Pass a
-clip id to review that clip. The default is the first flagged removal.
+once with that cut applied. The level chart covers that same stretch, and
+the two frames at the selected join are shown under it with the head box
+drawn on each. Pass a clip id to review that clip. The default is the first
+flagged removal.
 """
 
 from __future__ import annotations
@@ -34,6 +36,9 @@ from video_transition.view import Transcript, Word, build, load_transcript, repo
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CLIP = "ai-agents-uh-after-mean"
+# Half of 1920x1080, so the stills stay sharp and the 320x180 head box scales evenly.
+STILL_WIDTH = 960
+STILL_HEIGHT = 540
 
 # Same window rules as scripts/run_fixture_eval.py. Copied so this page can be
 # built without the finished edits in samples/.
@@ -103,8 +108,11 @@ def build_page(clip: dict, transcript_path: Path) -> str:
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = _payload(clip, info, shown, windows, request, optimized)
     payload["original"] = _render_original(path, out_dir, bounds)
+    payload["face_frame"] = {"width": FACE_WIDTH, "height": FACE_HEIGHT}
     best_cuts = [cut for cut in payload["cuts"] if cut.get("index") == 0]
     _render_previews(path, out_dir, best_cuts)
+    if info.video is not None:
+        _render_stills(path, out_dir, payload["cuts"])
     original = payload["original"]["file"] if payload["original"] else ""
     first_cut = next((cut["preview"]["file"] for cut in best_cuts if cut.get("preview")), "")
     data = json.dumps(payload, allow_nan=False).replace("<", "\\u003c")
@@ -372,6 +380,90 @@ def _preview_name(cut: dict) -> str:
     return f"cut-{cut['kind']}.mp4"
 
 
+def _render_stills(source: Path, out_dir: Path, cuts: list[dict]) -> None:
+    """JPEG of each picture frame the scores compared, shared across candidates."""
+    frames = sorted({frame for cut in cuts for frame in _picture_frames(cut)})
+    cache = _read_cache(out_dir)
+    missing = [frame for frame in frames if not _still_cached(out_dir, cache, frame)]
+    if missing:
+        try:
+            _extract_stills(source, out_dir, missing)
+        except MediaError as exc:
+            print(f"frame stills failed: {exc}")
+            missing = []
+        else:
+            for frame in missing:
+                cache[_still_file(frame)] = {
+                    "frame": frame,
+                    "width": STILL_WIDTH,
+                    "height": STILL_HEIGHT,
+                }
+            _write_cache(out_dir, cache)
+    for cut in cuts:
+        picture = cut.get("picture") or [None, None]
+        cut["stills"] = {
+            "outgoing": _still_file(picture[0]) if _still_cached(out_dir, cache, picture[0]) else None,
+            "incoming": _still_file(picture[1]) if _still_cached(out_dir, cache, picture[1]) else None,
+        }
+
+
+def _picture_frames(cut: dict) -> list[int]:
+    frames = []
+    for frame in cut.get("picture") or []:
+        if isinstance(frame, int) and frame >= 0:
+            frames.append(frame)
+    return frames
+
+
+def _still_file(frame: int) -> str:
+    return f"frame-{frame}.jpg"
+
+
+def _still_cached(out_dir: Path, cache: dict, frame: object) -> bool:
+    if not isinstance(frame, int) or frame < 0:
+        return False
+    name = _still_file(frame)
+    stamp = {"frame": frame, "width": STILL_WIDTH, "height": STILL_HEIGHT}
+    path = out_dir / name
+    return cache.get(name) == stamp and path.is_file() and path.stat().st_size > 1000
+
+
+def _extract_stills(source: Path, out_dir: Path, frames: list[int]) -> None:
+    """One decode, one JPEG per frame, in the same order as `frames`."""
+    from video_transition.media import _run
+
+    select = "+".join(f"eq(n\\,{frame})" for frame in frames)
+    pattern = out_dir / "frame-tmp-%03d.jpg"
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        "-vf",
+        f"select={select},scale={STILL_WIDTH}:{STILL_HEIGHT}:flags=bilinear",
+        "-fps_mode",
+        "vfr",
+        "-q:v",
+        "3",
+        "-start_number",
+        "0",
+        str(pattern),
+    ]
+    proc = _run(cmd, "ffmpeg")
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or f"exit code {proc.returncode}"
+        raise MediaError(f"ffmpeg could not write the frame stills: {detail}")
+    for index, frame in enumerate(frames):
+        temporary = out_dir / f"frame-tmp-{index:03d}.jpg"
+        if not temporary.is_file():
+            raise MediaError(f"ffmpeg did not write a still for frame {frame}")
+        temporary.replace(out_dir / _still_file(frame))
+        print(f"wrote {_still_file(frame)}")
+
+
 def _href(page_dir: Path, target: Path) -> str:
     text = relpath(target.resolve(), page_dir.resolve())
     return "/".join(urllib.parse.quote(part) for part in Path(text).parts)
@@ -536,12 +628,38 @@ PAGE = """<!DOCTYPE html>
     background: #111;
     object-fit: contain;
   }
-  .chart-wrap, .scores, details {
+  .chart-wrap, .frames, .scores, details {
     margin-top: 16px;
     background: var(--panel);
     border: 1px solid var(--line);
     padding: 12px;
   }
+  .frame-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .frames figure { background: transparent; border: 0; }
+  .frames figcaption { padding: 0 0 6px; }
+  .still {
+    position: relative;
+    background: #111;
+    aspect-ratio: 16 / 9;
+  }
+  .still img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .still svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .frames .muted { margin: 6px 0 0; }
   .readout {
     display: flex;
     gap: 18px;
@@ -572,7 +690,7 @@ PAGE = """<!DOCTYPE html>
     margin: 8px 0 0;
   }
   @media (max-width: 980px) {
-    .players, .scores { grid-template-columns: 1fr; }
+    .players, .frame-pair, .scores { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -602,6 +720,28 @@ PAGE = """<!DOCTYPE html>
     <div class="legend" id="legend"></div>
     <p class="hint" id="hint"></p>
   </section>
+  <section class="frames">
+    <h2>Frames at the cut</h2>
+    <p class="hint">The last frame kept before the cut, and the first frame kept after it. The faint box is the smoothed head on that side. Visual compares the whole frames. Face compares each head cropped on its own box. Head compares both frames inside the before box, and the jump is how far the two boxes moved.</p>
+    <div class="frame-pair">
+      <figure>
+        <figcaption id="frame-out-caption">Before the cut</figcaption>
+        <div class="still">
+          <img id="frame-out" alt="Last frame before the cut">
+          <svg id="frame-out-box" viewBox="0 0 320 180"></svg>
+        </div>
+        <p class="muted" id="frame-out-meta"></p>
+      </figure>
+      <figure>
+        <figcaption id="frame-in-caption">After the cut</figcaption>
+        <div class="still">
+          <img id="frame-in" alt="First frame after the cut">
+          <svg id="frame-in-box" viewBox="0 0 320 180"></svg>
+        </div>
+        <p class="muted" id="frame-in-meta"></p>
+      </figure>
+    </div>
+  </section>
   <section class="scores">
     <div>
       <h2>Scores</h2>
@@ -615,7 +755,7 @@ PAGE = """<!DOCTYPE html>
         </thead>
         <tbody id="score-body"></tbody>
       </table>
-      <p class="hint">Click a row to read that candidate and mark it on the chart. The videos stay on the best cut.</p>
+      <p class="hint">Click a row to read that candidate, mark it on the chart, and show the two frames at that join. The videos stay on the best cut.</p>
     </div>
     <aside id="detail"></aside>
   </section>
@@ -988,8 +1128,55 @@ function choose(index) {
   selected = index;
   renderTable();
   drawMarks();
+  renderFrames();
   renderDetail();
   poke();
+}
+
+function renderFrames() {
+  const cut = DATA.cuts[selected];
+  const space = DATA.face_frame || { width: 320, height: 180 };
+  if (!cut) {
+    paintStill("out", null, null, null, "Before the cut", space);
+    paintStill("in", null, null, null, "After the cut", space);
+    return;
+  }
+  const stills = cut.stills || {};
+  const picture = cut.picture || [null, null];
+  paintStill("out", stills.outgoing, picture[0], cut.measurements && cut.measurements.outgoing_head_box, "Before the cut", space);
+  paintStill("in", stills.incoming, picture[1], cut.measurements && cut.measurements.incoming_head_box, "After the cut", space);
+}
+function paintStill(side, file, frame, box, label, space) {
+  const img = document.getElementById("frame-" + side);
+  const overlay = document.getElementById("frame-" + side + "-box");
+  const caption = document.getElementById("frame-" + side + "-caption");
+  const meta = document.getElementById("frame-" + side + "-meta");
+  caption.textContent = frame == null ? label : label + ", frame " + frame;
+  overlay.setAttribute("viewBox", "0 0 " + space.width + " " + space.height);
+  overlay.replaceChildren();
+  if (!file) {
+    img.removeAttribute("src");
+    img.alt = "No frame for this side";
+    meta.textContent = "This side has no picture.";
+    return;
+  }
+  img.src = file;
+  img.alt = caption.textContent;
+  if (!box) {
+    meta.textContent = "No head box on this frame.";
+    return;
+  }
+  overlay.appendChild(el("rect", {
+    x: box[0], y: box[1], width: box[2], height: box[3],
+    fill: "#000", "fill-opacity": 0.08,
+    stroke: "#000", "stroke-opacity": 0.45, "stroke-width": 3,
+  }));
+  overlay.appendChild(el("rect", {
+    x: box[0], y: box[1], width: box[2], height: box[3],
+    fill: "none",
+    stroke: "#fff", "stroke-opacity": 0.8, "stroke-width": 1.25,
+  }));
+  meta.textContent = "Head box " + box.join(", ") + " on the " + space.width + "×" + space.height + " detection frame.";
 }
 
 function renderDetail() {

@@ -88,7 +88,7 @@ A loud cut is still returned when it is the best one the windows allow. The tool
 uv run video-transition preview --analysis out/candidates.json --candidate 0 --output out/preview.mp4
 ```
 
-To watch one fixture with the uncut stretch beside the best cut, the level marks, and every score:
+To watch one fixture with the uncut stretch beside the best cut, the level marks, the two frames at the join, and every score:
 
 ```bash
 uv run python scripts/review_page.py

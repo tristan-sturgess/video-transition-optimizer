@@ -36,6 +36,6 @@ Adding a recording or a clip follows [.agents/skills/add-fixture/SKILL.md](../.a
 - `print_visual.py` prints the whole-frame comparison from `out/video-summary.json`.
 - `print_face.py` prints the face comparison from `out/face-summary.json`.
 - `render_previews.py` renders review clips under `out/previews/` from the latest results file. A removal gets the tool's cut and the manifest interval. A kept filler gets the tool's cut only. An existing preview larger than 100 KB is left in place.
-- `review_page.py` writes `out/review/<id>/index.html` for one clip. The default is `ai-agents-uh-after-mean`. The page plays two seconds on either side of the best cut, once uncut and once with that cut applied, draws the level marks `inspect` would draw for that same stretch, and lists every returned candidate. An existing preview whose frames still match is left in place.
+- `review_page.py` writes `out/review/<id>/index.html` for one clip. The default is `ai-agents-uh-after-mean`. The page plays two seconds on either side of the best cut, once uncut and once with that cut applied, draws the level marks `inspect` would draw for that same stretch, shows the two frames at the selected join with the head box on each, and lists every returned candidate. An existing preview or still whose frames still match is left in place.
 - `probe_faces.py` counts Haar face hits on every clip, one frame a second, at 320×180.
 - `probe_audio_fixes.py` rescores two ranking ideas on the current clips: the silence tie-break, and protection of the neighboring words. Audio only.
