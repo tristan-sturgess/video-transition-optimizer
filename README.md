@@ -2,7 +2,7 @@
 
 Tools that let a coding agent (such as Claude Code) do basic, transcript-driven video editing on talking-head recordings: remove filler words, pauses, and mistakes, and place each cut where it is least noticeable.
 
-**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. `inspect` shows the audio level over any range of a recording. `evaluate` scores one frame-aligned cut. `optimize` searches the allowed windows for quieter cut points. `preview` is not built yet.
+**Status:** Milestone 1 has started. `transcribe` writes a word-level verbatim transcript. `inspect` shows the audio level over any range of a recording. `evaluate` scores one frame-aligned cut. `optimize` searches the allowed windows for quieter cut points. `preview` renders two seconds of that cut on either side of the join.
 
 **License:** [PolyForm Noncommercial 1.0.0](LICENSE). The project can be shared publicly. Commercial use of the software needs a separate license from the copyright holder.
 
@@ -81,6 +81,12 @@ A loud cut is still returned when it is the best one the windows allow. The tool
 ```
 
 `evaluate` uses the same fields and adds `outgoing_end_s` and `incoming_start_s`. Those times have to be frame boundaries. The result's `outgoing_frame` and `incoming_frame` are the exact positions; the seconds are those frames divided by 24.
+
+`preview` plays one of those cuts. It writes a short mp4 of the recording with that range removed: a hard cut, audio and video on the same frame, with two seconds of what stays on either side (less at the ends of the file). Candidate 0 is the best cut. There is no fade, and the original is not shown beside the edit.
+
+```bash
+uv run video-transition preview --analysis out/candidates.json --candidate 0 --output out/preview.mp4
+```
 
 ## Why
 

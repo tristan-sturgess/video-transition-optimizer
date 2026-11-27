@@ -118,6 +118,33 @@ def _run(argv: list[str] | None) -> int:
         ),
     )
     _add_request_arguments(optimize)
+    preview = sub.add_parser(
+        "preview",
+        help="Render a short clip of one cut so a person can watch and hear the join.",
+        description=(
+            "Render the cut applied to the recording: a hard cut, with audio and "
+            "video on the same frame, and two seconds of what stays on either "
+            "side. Candidate 0 is the best cut in an optimize result. Later "
+            "numbers are the alternatives, in the order they were returned."
+        ),
+    )
+    preview.add_argument(
+        "--analysis",
+        required=True,
+        help="JSON written by optimize or evaluate.",
+    )
+    preview.add_argument(
+        "--candidate",
+        type=int,
+        default=0,
+        help="Which returned cut to play. 0 is the best. Default: 0.",
+    )
+    preview.add_argument(
+        "--output",
+        "-o",
+        required=True,
+        help="Where to write the mp4. Must be outside samples/.",
+    )
     args = parser.parse_args(argv)
 
     if args.command == "transcribe":
@@ -128,6 +155,9 @@ def _run(argv: list[str] | None) -> int:
         return 0
     if args.command in ("evaluate", "optimize"):
         _cut(args)
+        return 0
+    if args.command == "preview":
+        _preview(args)
         return 0
     parser.error(f"Unknown command: {args.command}")
     return 2
@@ -255,6 +285,23 @@ def _cut_summary(payload: dict) -> str:
         f"{returned} candidate{'s' if returned != 1 else ''}. "
         f"Best cut {best['outgoing_end_s']:.3f}s .. {best['incoming_start_s']:.3f}s, "
         f"louder edge {level}{picture}."
+    )
+
+
+def _preview(args: argparse.Namespace) -> None:
+    from video_transition.preview import candidate_cut, render_preview
+
+    analysis_path = Path(args.analysis)
+    try:
+        data = json.loads(analysis_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise CutError(f"could not read the analysis {analysis_path}: {exc}") from exc
+    source, outgoing, incoming = candidate_cut(data, args.candidate)
+    result = render_preview(source, Path(args.output), outgoing, incoming)
+    print(
+        f"Wrote {result['output']} ({result['before_frames'] + result['after_frames']} frames). "
+        f"The join is at {result['join_at_s']:.3f}s, "
+        f"between source frames {outgoing - 1} and {incoming}."
     )
 
 

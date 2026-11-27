@@ -41,7 +41,7 @@ Transcription is part of this milestone because everything else is built on time
 2. Decode a small window of audio precisely and compute the signal level over time.
 3. Decide how to show that to the agent, by trying it.
 4. Implement `optimize` and `evaluate` for audio, with the hard constraints (required removal, protected speech, windows).
-5. Implement `preview`.
+5. `preview` is built. It renders one hard cut: two seconds of the kept picture and sound on either side, audio and video on the same frame, H.264 and AAC. Candidate 0 is the best cut. The original is not shown beside the edit.
 6. Collect a handful of real cuts from the samples and compare naive cuts with optimized ones, by score and by ear.
 7. Before expanding the scope, report what was learned: measured speed, the cases where the ranking was wrong, and the next most valuable improvement.
 

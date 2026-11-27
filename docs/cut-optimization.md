@@ -8,6 +8,7 @@ How the tools find and score the least distracting join between two pieces of me
 - audio analysis based on signal level, which is what ranks a cut
 - a whole-frame picture measurement reported beside that rank
 - hard cuts, with audio and video cut at the same frame-aligned points
+- a preview of one hard cut: two seconds of the kept picture and sound on either side of the join. The original is not shown beside the edit.
 
 Each section says whether it applies now or later. The request sketch further down includes fields for later work. The shape Milestone 1 actually writes is in [Milestone 1 request and response](#milestone-1-request-and-response).
 

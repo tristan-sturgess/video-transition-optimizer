@@ -43,7 +43,7 @@ Command names are illustrative.
 | `evaluate` | Score one specific cut exactly. Reports whole-frame and face-region difference beside the audio score. | Milestone 1. Built. Audio ranks. |
 | `optimize` | Search the permitted windows and return ranked candidate cuts. Picture and face numbers are reported and do not change the order. | Milestone 1. Built. The agent still chooses whether to cut. |
 | `inspect` | Show the agent the audio level over any range of a recording, as an image and as text with exact times. See [Audio levels](#audio-levels). A contact sheet of the frames before and after a join is still to do. | Milestone 1 for audio. |
-| `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points, including any fades. Ideally shows the original and the edited version for comparison. | Milestone 1 |
+| `preview` | Render a short clip around one cut for a person to review, using the actual proposed audio and video cut points. | Milestone 1. Built. Two seconds of the kept picture and sound on either side of a hard cut. H.264 (ultrafast, CRF 18) and AAC. Candidate 0 is the best cut. The original is not shown beside the edit. |
 | `render` | Apply a list of chosen cuts to the whole recording | Later |
 
 ```bash
