@@ -88,6 +88,14 @@ A loud cut is still returned when it is the best one the windows allow. The tool
 uv run video-transition preview --analysis out/candidates.json --candidate 0 --output out/preview.mp4
 ```
 
+To watch one fixture with the uncut stretch beside the best cut, the level marks, and every score:
+
+```bash
+uv run python scripts/review_page.py
+```
+
+That writes `out/review/ai-agents-uh-after-mean/index.html`. Pass another clip id to review that clip instead. Open the HTML file in a browser.
+
 ## Why
 
 Riverside lets you delete a filler word by selecting it in the transcript, but the cut it makes is often slightly off: a bit of sound is left behind, or the join is distracting. Fixing these by hand takes no special skill:
