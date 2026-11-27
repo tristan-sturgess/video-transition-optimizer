@@ -11,6 +11,7 @@ Guidance for coding agents working in this repository.
 - [docs/cut-optimization.md](docs/cut-optimization.md): how a cut is refined and scored. Most of it describes later work; the doc says which parts Milestone 1 uses.
 - [scripts/README.md](scripts/README.md): what each fixture script does.
 - [.agents/skills/add-fixture/SKILL.md](.agents/skills/add-fixture/SKILL.md): how to add a recording or a clip to the fixture set. Follow it when doing that work.
+- [.agents/skills/review-cut/SKILL.md](.agents/skills/review-cut/SKILL.md): how to generate the HTML review of one scored cut. Follow it when doing that work.
 
 ## How to work on this project
 

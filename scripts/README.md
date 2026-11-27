@@ -8,7 +8,7 @@ uv run python scripts/<name>.py
 
 `ffmpeg` and `ffprobe` need to be on `PATH`. A script that reads a raw recording or a finished edit needs `samples/` on this machine. Generated files go under `out/`, which git ignores. The scripts do not modify `samples/`.
 
-Adding a recording or a clip follows [.agents/skills/add-fixture/SKILL.md](../.agents/skills/add-fixture/SKILL.md).
+Adding a recording or a clip follows [.agents/skills/add-fixture/SKILL.md](../.agents/skills/add-fixture/SKILL.md). Reviewing one scored cut follows [.agents/skills/review-cut/SKILL.md](../.agents/skills/review-cut/SKILL.md).
 
 ## Build the set
 
@@ -36,6 +36,6 @@ Adding a recording or a clip follows [.agents/skills/add-fixture/SKILL.md](../.a
 - `print_visual.py` prints the whole-frame comparison from `out/video-summary.json`.
 - `print_face.py` prints the face comparison from `out/face-summary.json`.
 - `render_previews.py` renders review clips under `out/previews/` from the latest results file. A removal gets the tool's cut and the manifest interval. A kept filler gets the tool's cut only. An existing preview larger than 100 KB is left in place.
-- `review_page.py` writes `out/review/<id>/index.html` for one clip. The default is `ai-agents-uh-after-mean`. The page plays two seconds on either side of the best cut, once uncut and once with that cut applied, draws the level marks `inspect` would draw for that same stretch, shows the two frames at the selected join with the head box on each, and lists every returned candidate. An existing preview or still whose frames still match is left in place.
+- `review_page.py` writes `out/review/<name>/index.html` from an `optimize` or `evaluate` result. It does not search or score. The page plays two seconds on either side of the best cut, once uncut and once with that cut applied, draws the level marks `inspect` would draw for that same stretch, shows the two frames at the selected join with the head box on each, and lists every returned candidate. An existing preview or still whose frames still match is left in place. Pass `--transcript` for the words. `--origin` subtracts a start time when that transcript belongs to a longer recording.
 - `probe_faces.py` counts Haar face hits on every clip, one frame a second, at 320×180.
 - `probe_audio_fixes.py` rescores two ranking ideas on the current clips: the silence tie-break, and protection of the neighboring words. Audio only.

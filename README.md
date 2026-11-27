@@ -88,13 +88,13 @@ A loud cut is still returned when it is the best one the windows allow. The tool
 uv run video-transition preview --analysis out/candidates.json --candidate 0 --output out/preview.mp4
 ```
 
-To watch one fixture with the uncut stretch beside the best cut, the level marks, the two frames at the join, and every score:
+To watch a scored cut, with the uncut stretch beside the best cut, the level marks, the two frames at the join, and every score, pass the result of `optimize` or `evaluate`:
 
 ```bash
-uv run python scripts/review_page.py
+uv run python scripts/review_page.py --analysis out/candidates.json --transcript out/transcript.json
 ```
 
-That writes `out/review/ai-agents-uh-after-mean/index.html`. Pass another clip id to review that clip instead. Open the HTML file in a browser.
+That writes `out/review/candidates/index.html`. The page does not search or score. It reads the result. Open the HTML file in a browser. How an agent should do this is in [.agents/skills/review-cut/SKILL.md](.agents/skills/review-cut/SKILL.md).
 
 ## Why
 

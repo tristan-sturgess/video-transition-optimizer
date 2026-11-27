@@ -1,176 +1,143 @@
-"""Write an HTML review of one fixture clip under out/review/<id>/.
+"""Write an HTML review of one cut under out/review/<name>/.
 
-The page plays two seconds on either side of the best cut, once uncut and
-once with that cut applied. The level chart covers that same stretch, and
-the two frames at the selected join are shown under it with the head box
-drawn on each. Pass a clip id to review that clip. The default is the first
-flagged removal.
+The page reads an optimize or evaluate result. It does not search or score.
+It plays two seconds on either side of the best cut, once uncut and once
+with that cut applied, draws the level marks for that stretch, and shows the
+two frames at the selected join with the head box on each.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
-import sys
-import urllib.parse
-from os.path import relpath
 from pathlib import Path
 
 import numpy as np
 
-from video_transition.cuts import (
-    CutError,
-    apply_face,
-    apply_visual,
-    frame_sample,
-    frame_seconds,
-    optimize,
-    parse_request,
-)
-from video_transition.faces import FACE_HEIGHT, FACE_WIDTH, HEAD_SMOOTH
-from video_transition.frames import read_downscaled_video
-from video_transition.media import MediaError, probe_file, read_pcm
+from video_transition.cuts import frame_sample, frame_seconds
+from video_transition.faces import FACE_HEIGHT, FACE_WIDTH
+from video_transition.media import MediaError, assert_output_safe, probe_file, read_pcm
 from video_transition.plot import DETAIL_HOPS
 from video_transition.preview import PREVIEW_PAD_FRAMES, render_preview
 from video_transition.view import Transcript, Word, build, load_transcript, report
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CLIP = "ai-agents-uh-after-mean"
 # Half of 1920x1080, so the stills stay sharp and the 320x180 head box scales evenly.
 STILL_WIDTH = 960
 STILL_HEIGHT = 540
 
-# Same window rules as scripts/run_fixture_eval.py. Copied so this page can be
-# built without the finished edits in samples/.
-PAD = 0.35
-FRAME = 1 / 24
-
 
 def main() -> None:
-    clip_id = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CLIP
-    manifest = json.loads((ROOT / "fixtures" / "manifest.json").read_text(encoding="utf-8"))
-    clips = {clip["id"]: clip for clip in manifest["clips"]}
-    if clip_id not in clips:
-        known = ", ".join(sorted(clips))
-        raise SystemExit(f"unknown clip {clip_id}. Clips: {known}")
-    clip = clips[clip_id]
-    audio = next(item for item in manifest["audio"] if item["id"] == clip["recording"])
-    page = build_page(clip, ROOT / "fixtures" / audio["transcript"])
-    destination = ROOT / "out" / "review" / clip_id / "index.html"
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Write an HTML review of one scored cut.")
+    parser.add_argument("--analysis", required=True, help="JSON written by optimize or evaluate.")
+    parser.add_argument(
+        "--transcript",
+        help="Transcript of the same source. Word times must match that file, unless --origin is set.",
+    )
+    parser.add_argument(
+        "--origin",
+        type=float,
+        default=0.0,
+        help="Seconds to subtract from transcript times. Use when the transcript is of a longer recording.",
+    )
+    parser.add_argument("--output", help="Directory for index.html. Default: out/review/<analysis name>.")
+    parser.add_argument("--title", help="Page heading. Default: the source file name.")
+    parser.add_argument("--note", default="", help="One line under the heading.")
+    args = parser.parse_args()
+    analysis_path = Path(args.analysis)
+    try:
+        analysis = json.loads(analysis_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"could not read the analysis {analysis_path}: {exc}") from exc
+    if not isinstance(analysis, dict):
+        raise SystemExit("the analysis must be a JSON object")
+    transcript = None
+    if args.transcript:
+        transcript = load_transcript(Path(args.transcript))
+    out_dir = Path(args.output) if args.output else ROOT / "out" / "review" / analysis_path.stem
+    page = build_page(analysis, transcript, out_dir, args.title, args.note, args.origin)
+    destination = out_dir / "index.html"
     destination.write_text(page, encoding="utf-8")
     print(f"wrote {destination}")
 
 
-def build_page(clip: dict, transcript_path: Path) -> str:
-    path = ROOT / "fixtures" / clip["file"]
-    origin = float(clip["raw_start_s"])
+def build_page(
+    analysis: dict,
+    transcript: Transcript | None,
+    out_dir: Path,
+    title: str | None,
+    note: str,
+    origin: float,
+) -> str:
+    source_info = analysis.get("source")
+    if not isinstance(source_info, dict) or not source_info.get("path"):
+        raise SystemExit("the analysis has no source path")
+    path = Path(str(source_info["path"]))
+    if not path.is_file():
+        raise SystemExit(f"the analysis source is not a file: {path}")
     info = probe_file(path)
     pcm = read_pcm(path)
-    samples = np.frombuffer(pcm, dtype="<i2")
-    source = {
-        "path": info.path.resolve().as_posix(),
-        "duration_seconds": round(info.duration_seconds, 3),
-        "sample_rate": info.sample_rate,
-        "channels": info.channels,
-        "frame_rate": 24,
-        "video": info.video is not None,
-    }
-    full = load_transcript(transcript_path)
-    windows = build_windows(full.words, clip["event_start_s"], clip["event_end_s"])
-    shifted = Transcript(
-        [Word(word.text, word.start - origin, word.end - origin) for word in full.words],
-        full.without_time,
-        source["path"],
-    )
+    parameters = analysis.get("parameters") if isinstance(analysis.get("parameters"), dict) else {}
+    shown_transcript = _shift(transcript, origin, str(source_info["path"]))
+    bounds = _excerpt_bounds(info.duration_seconds, analysis.get("best"), parameters)
     from video_transition import levels as level_mod
 
-    request = clip_request(windows, origin, info.duration_seconds)
-    optimized = optimize(samples, info.duration_seconds, parse_request(request, need_cut=False), source)
-    through = _through_frame(optimized)
-    pixels = read_downscaled_video(path, through)
-    face_pixels = read_downscaled_video(
-        path, through + HEAD_SMOOTH - 1, width=FACE_WIDTH, height=FACE_HEIGHT
-    )
-    if info.video is not None and optimized.get("best") is not None:
-        apply_visual(optimized, pixels, 0)
-        apply_face(optimized, face_pixels, 0)
-    bounds = _excerpt_bounds(info.duration_seconds, optimized.get("best"))
     shown = build(
         level_mod.measure(info, pcm),
-        shifted,
+        shown_transcript,
         None if bounds is None else frame_seconds(bounds[0]),
         None if bounds is None else frame_seconds(bounds[1]),
         None,
         DETAIL_HOPS,
     )
-    out_dir = ROOT / "out" / "review" / clip["id"]
     out_dir.mkdir(parents=True, exist_ok=True)
-    payload = _payload(clip, info, shown, windows, request, optimized)
-    payload["original"] = _render_original(path, out_dir, bounds)
+    assert_output_safe(path, out_dir / "index.html")
+    payload = _payload(info, shown, parameters, analysis, origin)
+    payload["original"] = _render_original(path, out_dir, bounds) if info.video is not None else None
     payload["face_frame"] = {"width": FACE_WIDTH, "height": FACE_HEIGHT}
     best_cuts = [cut for cut in payload["cuts"] if cut.get("index") == 0]
-    _render_previews(path, out_dir, best_cuts)
     if info.video is not None:
+        _render_previews(path, out_dir, best_cuts)
         _render_stills(path, out_dir, payload["cuts"])
     original = payload["original"]["file"] if payload["original"] else ""
     first_cut = next((cut["preview"]["file"] for cut in best_cuts if cut.get("preview")), "")
+    heading = title or path.name
     data = json.dumps(payload, allow_nan=False).replace("<", "\\u003c")
-    page = PAGE.replace("__TITLE__", clip["id"])
-    page = page.replace("__KIND__", str(clip["kind"]))
-    page = page.replace("__NOTE__", str(clip["note"]))
+    page = PAGE.replace("__TITLE__", heading)
+    page = page.replace("__KIND__", path.name)
+    page = page.replace("__NOTE__", note)
     page = page.replace("__ORIGINAL__", original)
     page = page.replace("__CUT__", first_cut)
     return page.replace("__DATA__", data)
 
 
-def clip_request(windows: dict, origin: float, duration: float) -> dict:
-    outgoing = to_clip(windows["outgoing"], origin, duration)
-    incoming = to_clip(windows["incoming"], origin, duration)
-    required = to_clip(windows["required"], origin, duration)
-    if outgoing is None or incoming is None or required is None:
-        raise SystemExit("the search window does not fit in the clip")
-    protected = []
-    for start, end in windows["protected"]:
-        clipped = to_clip((start, end), origin, duration)
-        if clipped is not None and clipped[1] > clipped[0]:
-            protected.append(clipped)
-    return {
-        "outgoing_window_s": outgoing,
-        "incoming_window_s": incoming,
-        "constraints": {"required_removal_s": required, "protected_speech_s": protected},
-        "top_k": 5,
-    }
+def _shift(transcript: Transcript | None, origin: float, source: str) -> Transcript | None:
+    if transcript is None or origin == 0:
+        return transcript
+    return Transcript(
+        [Word(word.text, word.start - origin, word.end - origin) for word in transcript.words],
+        transcript.without_time,
+        source,
+    )
 
 
-def _through_frame(optimized: dict) -> int:
-    frames = [0]
-    for candidate in [optimized.get("best"), *optimized.get("alternatives", [])]:
-        if candidate is not None:
-            frames.append(candidate["incoming_frame"])
-    return max(frames)
-
-
-def _payload(clip, info, shown, windows, request, optimized) -> dict:
+def _payload(info, shown, parameters: dict, analysis: dict, origin: float) -> dict:
     scale = shown.scale
-    best = optimized.get("best")
+    best = analysis.get("best")
     cuts = []
-    if best is not None:
+    if isinstance(best, dict):
         cuts.append(_pack_cut("ranked", 0, "Best", best))
-        for index, candidate in enumerate(optimized.get("alternatives") or [], start=1):
-            cuts.append(_pack_cut("ranked", index, str(index + 1), candidate))
+        for index, candidate in enumerate(analysis.get("alternatives") or [], start=1):
+            if isinstance(candidate, dict):
+                cuts.append(_pack_cut("ranked", index, str(index + 1), candidate))
+    notes = (analysis.get("analysis") or {}).get("notes") or []
     return {
-        "id": clip["id"],
-        "kind": clip["kind"],
-        "note": clip["note"],
-        "raw_start_s": clip["raw_start_s"],
-        "raw_end_s": clip["raw_end_s"],
         "duration_s": round(info.duration_seconds, 3),
         "range_start_s": round(shown.start, 6),
         "range_end_s": round(shown.end, 6),
-        "targets": windows["targets"],
-        "window_note": windows["note"],
-        "neighbors": [windows["prev"], windows["next"]],
+        "time_note": _time_note(origin, info.duration_seconds),
+        "window_note": " ".join(str(note) for note in notes) or None,
         "hop_s": shown.levels.hop_seconds,
         "scale": {
             "axis_bottom_db": scale.axis_bottom_db,
@@ -207,16 +174,16 @@ def _payload(clip, info, shown, windows, request, optimized) -> dict:
             for dip in shown.dips or []
         ],
         "regions": {
-            "outgoing_window": request["outgoing_window_s"],
-            "incoming_window": request["incoming_window_s"],
-            "required_removal": request["constraints"]["required_removal_s"],
-            "protected": request["constraints"]["protected_speech_s"],
+            "outgoing_window": parameters.get("outgoing_window_s"),
+            "incoming_window": parameters.get("incoming_window_s"),
+            "required_removal": parameters.get("required_removal_s"),
+            "protected": parameters.get("protected_speech_s") or [],
         },
         "report": report(shown, None, False),
-        "scoring_version": optimized.get("scoring_version"),
-        "confidence": optimized.get("confidence"),
-        "feasible_pairs": optimized.get("analysis", {}).get("feasible_pairs"),
-        "infeasible": optimized.get("infeasible"),
+        "scoring_version": analysis.get("scoring_version"),
+        "confidence": analysis.get("confidence"),
+        "feasible_pairs": (analysis.get("analysis") or {}).get("feasible_pairs"),
+        "infeasible": analysis.get("infeasible"),
         "original": None,
         "cuts": cuts,
         "frames_drawn": shown.end - shown.start <= 3.0,
@@ -246,16 +213,45 @@ def _pack_cut(kind: str, index: int | None, label: str, candidate: dict) -> dict
     }
 
 
-def _excerpt_bounds(duration_s: float, best: dict | None) -> tuple[int, int] | None:
+def _excerpt_bounds(
+    duration_s: float, best: object, parameters: dict
+) -> tuple[int, int] | None:
     """Frames for two seconds before the best cut through two seconds after it."""
-    if not isinstance(best, dict) or "outgoing_frame" not in best:
-        return None
     limit = max(0, int(math.floor((duration_s + 1e-3) * 24)))
-    start = max(0, int(best["outgoing_frame"]) - PREVIEW_PAD_FRAMES)
-    end = min(limit, int(best["incoming_frame"]) + PREVIEW_PAD_FRAMES)
+    if isinstance(best, dict) and "outgoing_frame" in best and "incoming_frame" in best:
+        start = max(0, int(best["outgoing_frame"]) - PREVIEW_PAD_FRAMES)
+        end = min(limit, int(best["incoming_frame"]) + PREVIEW_PAD_FRAMES)
+    else:
+        span = _parameter_span(parameters)
+        if span is None:
+            return None
+        start = max(0, int(math.floor(span[0] * 24)) - PREVIEW_PAD_FRAMES)
+        end = min(limit, int(math.ceil(span[1] * 24)) + PREVIEW_PAD_FRAMES)
     if end <= start:
         return None
     return start, end
+
+
+def _parameter_span(parameters: dict) -> tuple[float, float] | None:
+    points: list[float] = []
+    for key in ("outgoing_window_s", "incoming_window_s", "required_removal_s"):
+        window = parameters.get(key)
+        if isinstance(window, list) and len(window) == 2:
+            points.extend(float(item) for item in window)
+    if not points:
+        return None
+    return min(points), max(points)
+
+
+def _time_note(origin: float, duration_s: float) -> str:
+    if origin:
+        end = origin + duration_s
+        return (
+            f"Times on the page are seconds in the source. The source is {origin:.3f} to "
+            f"{end:.3f} s in the transcript's recording, and the word times are the "
+            f"transcript times minus {origin:.3f} s."
+        )
+    return "Times on the page are seconds in the source file, the same times as the transcript."
 
 
 def _render_original(source: Path, out_dir: Path, bounds: tuple[int, int] | None) -> dict | None:
@@ -464,11 +460,6 @@ def _extract_stills(source: Path, out_dir: Path, frames: list[int]) -> None:
         print(f"wrote {_still_file(frame)}")
 
 
-def _href(page_dir: Path, target: Path) -> str:
-    text = relpath(target.resolve(), page_dir.resolve())
-    return "/".join(urllib.parse.quote(part) for part in Path(text).parts)
-
-
 def _level_list(db: np.ndarray) -> list[float | None]:
     values: list[float | None] = []
     for value in np.asarray(db, dtype=np.float64):
@@ -495,87 +486,6 @@ def _clean(value):
             return None
         return round(value, 4)
     return value
-
-
-def _contains_frame(start: float, end: float) -> bool:
-    first = math.ceil((start - 1e-6) * 24)
-    last = math.floor((end + 1e-6) * 24)
-    return last >= first
-
-
-def build_windows(words, event_a: float, event_b: float) -> dict:
-    """Search windows for one fixture event. Matches run_fixture_eval.build_windows."""
-    targets = [word for word in words if event_a <= (word.start + word.end) / 2 <= event_b]
-    target_ids = {id(word) for word in targets}
-    note = None
-    if targets:
-        req = (targets[0].start, targets[-1].end)
-        if req[1] <= req[0]:
-            req = (req[0], req[0] + FRAME)
-            note = "the target word has no duration; the required removal is one frame"
-    else:
-        req = (event_a, event_b)
-        note = "no timestamped word has its midpoint inside the event; the event interval is the required removal"
-    prev = None
-    nxt = None
-    for word in words:
-        if id(word) in target_ids:
-            continue
-        if word.end <= req[0] + 0.02:
-            prev = word
-        if nxt is None and word.start >= req[1] - 0.02:
-            nxt = word
-    old_out = (prev.end - PAD) if prev is not None else req[0] - 0.40
-    old_in = (nxt.start + PAD) if nxt is not None else req[1] + 0.40
-    out_in_pause = False
-    in_in_pause = False
-    out_lo = prev.end if prev is not None else req[0] - PAD
-    in_hi = nxt.start if nxt is not None else req[1] + PAD
-    if out_lo >= req[0] or not _contains_frame(max(0.0, out_lo), req[0]):
-        out_lo = old_out
-        note = "the outgoing pause has no frame; the 0.35 s pad stays"
-    else:
-        out_in_pause = True
-    if in_hi <= req[1] or not _contains_frame(req[1], in_hi):
-        in_hi = old_in
-        note = "the incoming pause has no frame; the 0.35 s pad stays"
-    else:
-        in_in_pause = True
-    out_hi = req[0]
-    in_lo = req[1]
-    if out_lo >= out_hi:
-        out_lo = out_hi - 0.40
-        note = "the previous word overlaps the target; the outgoing window is 0.40 s wide"
-    if in_hi <= in_lo:
-        in_hi = in_lo + 0.40
-        note = "the next word overlaps the target; the incoming window is 0.40 s wide"
-    protected: list[tuple[float, float]] = []
-    if out_in_pause and prev is not None:
-        end = min(prev.end, req[0])
-        if end - prev.start > 0.01:
-            protected.append((prev.start, end))
-    if in_in_pause and nxt is not None:
-        start = max(nxt.start, req[1])
-        if nxt.end - start > 0.01:
-            protected.append((start, nxt.end))
-    return {
-        "required": req,
-        "outgoing": (max(0.0, out_lo), out_hi),
-        "incoming": (in_lo, in_hi),
-        "protected": protected,
-        "note": note,
-        "targets": [word.text for word in targets],
-        "prev": None if prev is None else prev.text,
-        "next": None if nxt is None else nxt.text,
-    }
-
-
-def to_clip(window: tuple[float, float], origin: float, duration: float) -> list[float] | None:
-    start = max(0.0, window[0] - origin)
-    end = min(duration - 0.01, window[1] - origin)
-    if end - start < FRAME:
-        return None
-    return [round(start, 6), round(end, 6)]
 
 
 PAGE = """<!DOCTYPE html>
@@ -1276,10 +1186,8 @@ function pair(a, b) {
 
 function fillIntro() {
   const scale = DATA.scale;
-  const bits = [
-    "Clip time starts at 0. This stretch is " + DATA.raw_start_s + " to " + DATA.raw_end_s + " s in the raw recording.",
-    "Word times are the transcript times minus " + DATA.raw_start_s + " s.",
-  ];
+  const bits = [];
+  if (DATA.time_note) bits.push(DATA.time_note);
   if (DATA.window_note) bits.push(DATA.window_note);
   document.getElementById("meta").textContent = bits.join(" ");
   const anchors = "The best cut is chosen from the audio level at the join: the louder of the 10 ms just before it and the 10 ms just after it. That level is scaled from 0 at "
@@ -1293,7 +1201,7 @@ function fillIntro() {
   if (DATA.original) {
     document.getElementById("original-caption").textContent = "Uncut, from "
       + DATA.original.start_s.toFixed(3)
-      + " s in the clip. Two seconds before the best cut, the part it removes, and two seconds after.";
+      + " s in the source. Two seconds before the best cut, the part it removes, and two seconds after.";
   }
   const best = playedCut();
   const cutCaption = document.getElementById("cut-caption");
@@ -1347,5 +1255,5 @@ choose(selected);
 if __name__ == "__main__":
     try:
         main()
-    except (MediaError, CutError, OSError) as exc:
+    except (MediaError, OSError) as exc:
         raise SystemExit(f"error: {exc}") from exc
